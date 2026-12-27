@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analizador de entradas</title>
+<style>
+  :root {
+    --bg: #f4f5f8; --panel: #ffffff; --panel-2: #f8f9fb; --text: #15171c; --muted: #646b78;
+    --line: #e2e5ea; --accent: #3b4bd8; --accent-ink: #ffffff;
+    --buy: #0f8a4f; --buy-bg: #e5f5ec; --sell: #c2352b; --sell-bg: #fbeae8;
+    --wait: #5d6470; --wait-bg: #eceef2; --warn: #8a5a00; --warn-bg: #fff3d6;
+    --chip: #eef0f4; --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --panel: #171a20; --panel-2: #1c2028; --text: #e7e9ee; --muted: #9aa1ad;
+      --line: #2a2f38; --accent: #8b95ff; --accent-ink: #0f1115;
+      --buy: #3ccf8e; --buy-bg: #10291c; --sell: #ff7a70; --sell-bg: #33181a;
+      --wait: #a3aab5; --wait-bg: #22262e; --warn: #f5c35b; --warn-bg: #2f2610;
+      --chip: #22262e; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .num { font-variant-numeric: tabular-nums; }
+  .hidden { display: none !important; }
+  button, input, select { font: inherit; color: var(--text); }
+
+  /* ---------- barra superior ---------- */
+  .topbar { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .topbar-in { max-width: 1240px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 12px;
+               align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand h1 { font-size: 17px; margin: 0; }
+  .tag { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--chip); color: var(--muted); }
+  .window { font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 99px; }
+  .window.open { background: var(--buy-bg); color: var(--buy); }
+  .window.closed { background: var(--chip); color: var(--muted); }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 16px 16px 48px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+           box-shadow: var(--shadow); }
+  .pad { padding: 16px; }
+
+  /* ---------- controles ---------- */
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .field input, .field select { border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px;
+                                background: var(--panel); min-width: 0; }
+  .field input { width: 150px; text-transform: uppercase; }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 9px 16px;
+         font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--panel-2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .status { color: var(--muted); font-size: 13px; min-height: 19px; margin-top: 8px; }
+  .status.error { color: var(--sell); }
+
+  /* ---------- rejilla principal ---------- */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; margin-top: 16px;
+            align-items: start; }
+  .side { display: grid; gap: 16px; position: sticky; top: 68px; }
+  @media (max-width: 980px) { .layout { grid-template-columns: minmax(0, 1fr); } .side { position: static; } }
+  @media (max-width: 640px) { .hero-meta { text-align: left; } .field input { width: 120px; } }
+
+  .section-title { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+                   color: var(--muted); margin: 0 0 10px; }
+  .empty { text-align: center; color: var(--muted); padding: 48px 16px; }
+  .empty b { display: block; color: var(--text); font-size: 17px; margin-bottom: 6px; }
+
+  /* ---------- tarjeta ---------- */
+  .notice { font-size: 13px; background: var(--warn-bg); color: var(--warn); border-radius: 10px;
+            padding: 8px 12px; margin-bottom: 14px; }
+  .hero { border-radius: 12px; padding: 18px; display: flex; gap: 18px; align-items: center;
+          justify-content: space-between; flex-wrap: wrap; }
+  .hero.compra { background: var(--buy-bg); } .hero.venta { background: var(--sell-bg); }
+  .hero.esperar { background: var(--wait-bg); }
+  .hero-main { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .dir { font-size: 30px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+  .hero.compra .dir { color: var(--buy); } .hero.venta .dir { color: var(--sell); }
+  .hero.esperar .dir { color: var(--wait); }
+  .prob { display: flex; flex-direction: column; line-height: 1.1; }
+  .prob .big { font-size: 30px; font-weight: 750; }
+  .prob .src { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .hero-meta { text-align: right; font-size: 13px; color: var(--muted); }
+  .hero-meta .sym { font-size: 18px; font-weight: 700; color: var(--text); }
+  .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px;
+          background: var(--warn-bg); color: var(--warn); text-transform: uppercase; }
+
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+  .check { font-size: 13px; padding: 6px 11px; border-radius: 99px; display: flex; gap: 6px; align-items: center;
+           border: 1px solid transparent; }
+  .check b { font-weight: 650; }
+  .check.ok { background: var(--buy-bg); color: var(--buy); }
+  .check.warn { background: var(--warn-bg); color: var(--warn); }
+  .check.bad { background: var(--sell-bg); color: var(--sell); }
+  .check.na { background: var(--chip); color: var(--muted); }
+
+  .plan { margin-top: 16px; }
+  .plan-main { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .plan-sub { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+  @media (max-width: 640px) { .plan-main, .plan-sub { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kv { background: var(--panel-2); border: 1px solid var(--line); border-radius: 11px; padding: 10px 12px; }
+  .kv .k { font-size: 12px; color: var(--muted); }
+  .kv .v { font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .plan-main .kv .v { font-size: 20px; } .plan-sub .kv .v { font-size: 15px; }
+  .kv .s { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .kv.sl .v { color: var(--sell); } .kv.tp .v { color: var(--buy); }
+  .safe { font-size: 13px; margin-top: 10px; color: var(--muted); }
+  .safe b { color: var(--text); }
+  .discarded { margin-top: 16px; border: 1px dashed var(--line); border-radius: 11px; padding: 12px;
+               color: var(--muted); font-size: 14px; }
+
+  .alerts { margin-top: 14px; background: var(--warn-bg); color: var(--warn); border-radius: 11px;
+            padding: 10px 14px; font-size: 14px; }
+  .alerts ul { margin: 0; padding-left: 18px; }
+  .why { margin-top: 16px; }
+  .why ul { margin: 0; padding-left: 18px; } .why li { margin: 3px 0; }
+
+  details { border-top: 1px solid var(--line); padding: 10px 0 2px; margin-top: 12px; }
+  details summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--muted); list-style: none; }
+  details summary::before { content: "▸ "; } details[open] summary::before { content: "▾ "; }
+  details .body { padding: 8px 0 4px; font-size: 13.5px; }
+  .rows { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
+  .rows .k { color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: var(--chip); border-radius: 7px; padding: 2px 8px; font-size: 12.5px; }
+  .chip b { font-weight: 600; color: var(--muted); }
+  .bars { display: flex; height: 8px; border-radius: 99px; overflow: hidden; margin: 6px 0 4px; background: var(--chip); }
+  .bars span { display: block; height: 100%; }
+  .bars .compra { background: var(--buy); } .bars .venta { background: var(--sell); }
+  .bars .esperar { background: var(--wait); opacity: .5; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .disclaimer { font-size: 12px; color: var(--muted); margin-top: 14px; }
+
+  /* ---------- barra lateral ---------- */
+  .stats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .stat { font-size: 12px; padding: 3px 8px; border-radius: 99px; background: var(--chip); color: var(--muted); }
+  .stat b { color: var(--text); }
+  .list { display: grid; gap: 6px; }
+  .row { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 9px 11px;
+         border: 1px solid var(--line); border-radius: 10px; cursor: pointer; background: var(--panel); }
+  .row:hover { background: var(--panel-2); }
+  .row.muted { opacity: .62; }
+  .row .l { display: flex; flex-direction: column; min-width: 0; }
+  .row .t { font-weight: 650; }
+  .row .d { font-size: 12px; color: var(--muted); }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; text-transform: uppercase; }
+  .badge.compra { background: var(--buy-bg); color: var(--buy); }
+  .badge.venta { background: var(--sell-bg); color: var(--sell); }
+  .badge.off { background: var(--chip); color: var(--muted); }
+  .row .r { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row .d { overflow: hidden; text-overflow: ellipsis; }
+  .rows span { overflow-wrap: anywhere; }
+  .meter { height: 6px; border-radius: 99px; background: var(--chip); overflow: hidden; margin: 6px 0 10px; }
+  .meter span { display: block; height: 100%; background: var(--accent); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  /* ---------- ahora (último escaneo) ---------- */
+  .now { margin-bottom: 16px; }
+  .now-head { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+  .now-head h2 { margin: 0; }
+  .now-sub { font-size: 13px; color: var(--muted); }
+  .now .list { margin-top: 10px; }
+  .now .row { cursor: default; }
+  .now .row .r { display: flex; gap: 8px; align-items: center; }
+
+  /* ---------- tamaño por perfil ---------- */
+  .profiles { margin-top: 14px; }
+  .profiles table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .profiles th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 8px; }
+  .profiles td { padding: 6px 8px; border-top: 1px solid var(--line); }
+  .profiles th:not(:first-child), .profiles td:not(:first-child) { text-align: right; }
+  .profiles tr.sel td { background: var(--panel-2); font-weight: 700; }
+  .profiles tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  .profiles .hint { margin-top: 6px; }
+  @media (max-width: 640px) { .profiles .opt { display: none; } }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <h1>Analizador de entradas</h1>
+      <span class="tag" id="tag-strategy"></span>
+      <span class="tag" id="tag-capital"></span>
+      <span class="tag" id="tag-models"></span>
+    </div>
+    <span class="window closed" id="window">—</span>
+  </div>
+</div>
+
+<main>
+  <section class="panel pad now" id="now">
+    <div class="now-head">
+      <h2 class="section-title">Señales de la última vela</h2>
+      <span class="now-sub" id="now-sub">Cargando…</span>
+    </div>
+    <div class="list" id="now-list"></div>
+    <div class="hint" id="now-hint"></div>
+  </section>
+
+  <section class="panel pad">
+    <div class="toolbar">
+      <label class="field">Par
+        <input id="symbol" list="pairs" value="BTCUSDT" autocomplete="off" spellcheck="false">
+        <datalist id="pairs"></datalist>
+      </label>
+      <label class="field">Perfil de riesgo
+        <select id="profile"></select>
+      </label>
+      <button class="btn primary" id="btn-analyze">Analizar</button>
+      <button class="btn" id="btn-scan" title="Analiza el universo de pares y muestra las mejores entradas">Escanear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <div class="layout">
+    <section class="panel pad" id="card-wrap">
+      <div class="empty" id="card-empty">
+        <b>Analiza un par o escanea el mercado</b>
+        Las señales solo aparecen al cierre de cada vela de 4h y se pueden operar durante la ventana
+        que se indica arriba. El scanner en segundo plano las busca por ti y te avisa.
+      </div>
+      <div class="hidden" id="card"></div>
+    </section>
+
+    <aside class="side">
+      <section class="panel pad hidden" id="scan">
+        <h2 class="section-title">Escaneo</h2>
+        <div class="stats" id="scan-stats"></div>
+        <div class="list" id="scan-list"></div>
+        <div class="hint" id="scan-note">Pulsa un par para ver su tarjeta completa.</div>
+      </section>
+
+      <section class="panel pad hidden" id="positions">
+        <h2 class="section-title">Mis posiciones</h2>
+        <div class="stats" id="pos-stats"></div>
+        <div class="meter"><span id="pos-meter" style="width:0%"></span></div>
+        <div class="list" id="pos-list"></div>
+        <div class="hint">Registra lo que abres y cierras a mano: la cartera limita el riesgo total y se mide
+          tu ejecución real. La herramienta nunca opera.</div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = text;
+  return n;
+};
+const pct = (x) => x == null ? "—" : (x * 100).toFixed(0) + " %";
+function fmtPrice(x) {
+  if (x == null) return "—";
+  const a = Math.abs(x);
+  const d = a >= 1000 ? 2 : a >= 1 ? 4 : Math.min(8, 2 - Math.floor(Math.log10(a || 1)) + 3);
+  return x.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: d });
+}
+const fmtUsd = (x) => x == null ? "—" : x.toLocaleString("es-ES", { maximumFractionDigits: 2 }) + " USDT";
+const fmtTime = (iso) => iso ? new Date(iso).toLocaleString("es-ES") : "—";
+const fmtQty = (q) => q == null ? "—" : Number(q).toLocaleString("es-ES", { maximumFractionDigits: 6 });
+
+let busy = false;
+let OPTS = {};
+let LAST = null;      // última tarjeta mostrada (para re-analizar al cambiar de perfil)
+let NOW = null;       // último escaneo (scanner en segundo plano o botón Escanear)
+function setBusy(on, msg) {
+  busy = on;
+  $("btn-analyze").disabled = on; $("btn-scan").disabled = on;
+  const s = $("status"); s.className = "status"; s.textContent = msg || "";
+}
+function showError(msg) { const s = $("status"); s.className = "status error"; s.textContent = msg; }
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
+
+// ------------------------------------------------------------------ opciones
+async function loadOptions() {
+  OPTS = await (await fetch("/api/options")).json();
+  for (const p of OPTS.pairs) $("pairs").appendChild(el("option")).value = p;
+  for (const name of Object.keys(OPTS.profiles)) {
+    const pr = OPTS.profiles[name];
+    const opt = el("option", null, `${name} · arriesga ${pr.risk_pct} % por operación`);
+    opt.value = name; if (name === OPTS.default_profile) opt.selected = true;
+    $("profile").appendChild(opt);
+  }
+  $("tag-strategy").textContent = `${OPTS.strategy} · ${OPTS.timeframe}`;
+  $("tag-capital").textContent = `capital ${fmtUsd(OPTS.capital_usdt)}`;
+  $("tag-models").textContent = `Jev ${OPTS.modes.jev} · Muse ${OPTS.modes.muse}`;
+  tickWindow(); setInterval(tickWindow, 30000);
+  loadNow(); setInterval(loadNow, 60000);
+}
+
+// Ventana de entrada: lo validado entra en la apertura de la vela siguiente a la señal
+function tickWindow() {
+  const w = $("window");
+  if (!OPTS.tf_ms || !OPTS.ventana_min) { w.className = "window closed"; w.textContent = OPTS.timeframe || "—"; return; }
+  const now = Date.now(), tf = OPTS.tf_ms;
+  const lastClose = Math.floor(now / tf) * tf, sinceMin = (now - lastClose) / 60000;
+  if (sinceMin <= OPTS.ventana_min) {
+    w.className = "window open";
+    w.textContent = `Ventana de entrada abierta · quedan ${Math.ceil(OPTS.ventana_min - sinceMin)} min`;
+  } else {
+    w.className = "window closed";
+    w.textContent = `Próxima ventana a las ${hhmm(lastClose + tf)} (cierre de vela de ${OPTS.timeframe})`;
+  }
+  renderNow();
+}
+
+// ------------------------------------------------------------------ acciones
+async function analyze(symbol) {
+  if (busy) return;
+  symbol = (symbol || $("symbol").value).trim().toUpperCase();
+  if (!symbol) return;
+  $("symbol").value = symbol;
+  setBusy(true, `Analizando ${symbol}…`);
+  const t0 = performance.now();
+  try {
+    renderCard(await post("/api/analyze", { symbol, profile: $("profile").value }));
+    setBusy(false, `Listo en ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  } catch (e) { setBusy(false); showError(e.message); }
+}
+
+async function scan() {
+  if (busy) return;
+  setBusy(true, "Escaneando el universo de pares…");
+  const t0 = performance.now();
+  try {
+    const data = await post("/api/scan", { profile: $("profile").value });
+    renderScan(Array.isArray(data) ? data : data.cards, Array.isArray(data) ? {} : data.stats);
+    loadNow();
+    setBusy(false, `Escaneo en ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  } catch (e) { setBusy(false); showError(e.message); }
+}
+
+// ------------------------------------------------------------------ tarjeta
+function kv(k, v, cls, sub) {
+  const box = el("div", "kv" + (cls ? " " + cls : ""));
+  box.append(el("div", "k", k), el("div", "v", v));
+  if (sub) box.append(el("div", "s", sub));
+  return box;
+}
+
+function check(label, value, state, title) {
+  const c = el("span", "check " + state);
+  const icon = { ok: "✓", warn: "!", bad: "✗", na: "·" }[state];
+  c.append(document.createTextNode(icon + " " + label + " "), el("b", null, value));
+  if (title) c.title = title;
+  return c;
+}
+
+function checksFor(c) {
+  const row = el("div", "checks");
+  const sig = c.strategy_signal;
+  row.append(sig ? check("Estrategia", sig.direction === "SHORT" ? "venta" : "compra", "ok")
+                 : check("Estrategia", "sin señal", "na", (c.reasons || [])[0]));
+  if (c.senal_repetida) row.append(check("Señal", "continuación", "warn",
+    `La operación de la señal de las ${hhmm(Date.parse(c.senal_repetida))} seguiría abierta en el backtest`));
+  if (c.model_score == null) row.append(check("Modelo", "—", "na"));
+  else row.append(c.probability_source === "modelo"
+    ? check("Modelo", pct(c.model_score), "ok", "supera el corte del modelo local")
+    : check("Modelo", pct(c.model_score) + " bajo el corte", "bad"));
+  const k = c.cartera;
+  if (!k) row.append(check("Cartera", "—", "na"));
+  else if (k.permitido === false) row.append(check("Cartera", "sin hueco", "bad", k.motivo));
+  else if (k.escala < 1) row.append(check("Cartera", `${k.posiciones_abiertas}/${k.max_posiciones} · reducida`, "warn", k.motivo));
+  else row.append(check("Cartera", `${k.posiciones_abiertas}/${k.max_posiciones}`, "ok"));
+  const e = c.ejecucion;
+  if (!e) row.append(check("Ejecución", "—", "na"));
+  else if (e.bloquear) row.append(check("Ejecución", "no entrar", "bad", (e.motivos || []).join(" · ")));
+  else row.append(check("Ejecución", "en ventana", "ok"));
+  const l = c.limites;
+  if (!l) row.append(check("Límites", "—", "na"));
+  else if (l.pausa) row.append(check("Límites", "pausa", "bad", (l.motivos || []).join(" · ")));
+  else if (l.factor < 1) row.append(check("Límites", `tamaño ×${l.factor}`, "warn", (l.motivos || []).join(" · ")));
+  else row.append(check("Límites", "ok", "ok"));
+  return row;
+}
+
+function detailsBlock(title, buildBody, open) {
+  const d = el("details"); if (open) d.open = true;
+  d.append(el("summary", null, title));
+  const body = el("div", "body"); buildBody(body); d.append(body);
+  return d;
+}
+
+function rows(pairs) {
+  const g = el("div", "rows");
+  for (const [k, v] of pairs) if (v != null && v !== "") g.append(el("span", "k", k), el("span", null, String(v)));
+  return g;
+}
+
+function renderCard(c) {
+  LAST = c;
+  $("card-empty").classList.add("hidden");
+  const root = $("card"); root.replaceChildren(); root.classList.remove("hidden");
+  if (c.notice) root.append(el("div", "notice", "⚠ " + c.notice));
+
+  // Cabecera
+  const hero = el("div", "hero " + c.direction);
+  const main = el("div", "hero-main");
+  main.append(el("span", "dir", c.direction));
+  const prob = el("div", "prob");
+  prob.append(el("span", "big num", pct(c.probability)));
+  const src = { modelo: "probabilidad · modelo local calibrado", historica: "acierto histórico de la estrategia",
+                jev: "Jev · no calibrada" }[c.probability_source];
+  prob.append(el("span", "src", c.probability != null && src ? src : "sin probabilidad"));
+  main.append(prob);
+  const meta = el("div", "hero-meta");
+  meta.append(el("div", "sym", c.symbol));
+  meta.append(el("div", null, `${c.timeframe} · perfil ${c.profile}`));
+  meta.append(el("div", "num", `precio ${fmtPrice(c.live_price)}`));
+  if ((c.versions.jev || "").startsWith("stub") || (c.versions.muse || "").startsWith("stub"))
+    meta.append(el("span", "pill", "modelos stub"));
+  hero.append(main, meta);
+  root.append(hero);
+
+  // Comprobaciones de un vistazo
+  root.append(checksFor(c));
+
+  // Plan de la operación
+  const p = c.plan;
+  if (p) {
+    const plan = el("div", "plan");
+    const mainRow = el("div", "plan-main");
+    mainRow.append(kv("Entrada", fmtPrice(p.entry)), kv("Stop-loss", fmtPrice(p.sl), "sl"),
+      kv("Objetivo", fmtPrice(p.tp1), "tp", p.tp2 && p.tp2 !== p.tp1 ? `TP2 ${fmtPrice(p.tp2)}` : null),
+      kv("Tamaño", fmtQty(p.qty), null, fmtUsd(p.notional)));
+    const sub = el("div", "plan-sub");
+    sub.append(kv("Riesgo (pérdida en SL)", fmtUsd(p.loss_at_sl)), kv("Ganancia en objetivo", fmtUsd(p.gain_at_tp1)),
+      kv("RR neto", p.rr_tp1.toFixed(2)), kv("Apalancamiento", p.leverage.toFixed(2) + "x"));
+    plan.append(mainRow, sub);
+    if (c.ejecucion && c.ejecucion.apalancamiento_max_seguro) {
+      const s = el("div", "safe");
+      s.append(document.createTextNode("En el exchange: margen aislado con apalancamiento "),
+               el("b", null, `≤ ${c.ejecucion.apalancamiento_max_seguro}x`),
+               document.createTextNode(" (por encima, la liquidación llegaría antes que el stop)."));
+      plan.append(s);
+    }
+    root.append(plan);
+  } else if (c.discarded_setup) {
+    const d = c.discarded_setup;
+    root.append(el("div", "discarded",
+      `Setup descartado · entrada ${fmtPrice(d.entry)} · SL ${fmtPrice(d.sl)} · objetivo ${fmtPrice(d.tp1)}` +
+      ` · con tu perfil: tamaño ${fmtQty(d.qty)} (${fmtUsd(d.notional)}), riesgo ${fmtUsd(d.loss_at_sl)}` +
+      (d.reason ? ` · ${d.reason}` : "")));
+  }
+  if (c.perfiles && Object.keys(c.perfiles).length) root.append(profilesBlock(c));
+
+  // Avisos (agrupados)
+  if (c.warnings && c.warnings.length) {
+    const a = el("div", "alerts"); const ul = el("ul");
+    for (const w of c.warnings) ul.append(el("li", null, w));
+    a.append(ul); root.append(a);
+  }
+
+  // Por qué
+  const why = el("div", "why");
+  why.append(el("h2", "section-title", "Por qué"));
+  const ul = el("ul"); for (const r of c.reasons) ul.append(el("li", null, r));
+  why.append(ul); root.append(why);
+
+  // Desplegables con el detalle
+  if (c.context) root.append(detailsBlock("Contexto (Muse)", (b) => b.append(rows([
+    ["Veredicto", c.context.verdict], ["Régimen", c.context.regime], ["Nota", c.context.note],
+    ["Riesgos", (c.context.risks || []).join(", ") || "—"]]))));
+
+  if (c.ejecucion || c.cartera || c.limites) root.append(detailsBlock("Ejecución, cartera y límites", (b) => {
+    const e = c.ejecucion || {}, k = c.cartera || {}, l = c.limites || {};
+    b.append(rows([
+      ["Precio vs señal", e.deriva_atr != null ? `${e.deriva_atr} ATR` : null],
+      ["Desde el cierre", e.minutos_desde_cierre != null ? `${Math.round(e.minutos_desde_cierre)} min` : null],
+      ["Spread", e.spread_bps != null ? `${e.spread_bps} pb` : null],
+      ["Libro", e.profundidad_x != null ? `${e.profundidad_x}x tu tamaño` : null],
+      ["Posiciones", k.posiciones_abiertas != null ? `${k.posiciones_abiertas} de ${k.max_posiciones}` : null],
+      ["Riesgo abierto", k.riesgo_abierto_pct != null ? `${k.riesgo_abierto_pct.toFixed(2)} % de ${k.riesgo_max_pct} %` : null],
+      ["Capital actual", l.capital_actual != null ? fmtUsd(l.capital_actual) : null],
+      ["Drawdown", l.drawdown_pct != null ? `${l.drawdown_pct} %` : null],
+      ["Racha perdedora", l.racha_perdedora],
+      ["Pérdidas 7 días", l.perdida_7d_pct != null ? `${l.perdida_7d_pct} %` : null]]));
+  }));
+
+  root.append(detailsBlock("Categorías del análisis", (b) => {
+    const chips = el("div", "chips");
+    for (const [k, v] of Object.entries(c.categories)) {
+      const ch = el("span", "chip"); ch.append(el("b", null, k + " "), document.createTextNode(v)); chips.append(ch);
+    }
+    b.append(chips);
+    if (c.probs && Object.keys(c.probs).length) {
+      const bars = el("div", "bars");
+      for (const k of ["compra", "venta", "esperar"]) {
+        const s = el("span", k); s.style.width = ((c.probs[k] || 0) * 100) + "%"; bars.append(s);
+      }
+      b.append(el("div", "hint", "Jev: " + ["compra", "venta", "esperar"].map((k) => `${k} ${pct(c.probs[k])}`).join(" · ")), bars);
+    }
+  }));
+
+  root.append(detailsBlock("Datos técnicos", (b) => {
+    const t = c.timings_ms, u = c.usage;
+    const cost = u.muse_cost_usd ? ` · ~$${u.muse_cost_usd.toFixed(5)}` : "";
+    b.append(rows([
+      ["Vela analizada", fmtTime(c.candle_time)], ["Generado", fmtTime(c.generated_at)],
+      ["Versiones", Object.entries(c.versions).map(([k, v]) => `${k} ${v}`).join(" · ")],
+      ["Tiempos (ms)", Object.entries(t).map(([k, v]) => `${k} ${v}`).join(" · ")],
+      ["Llamadas", `Jev ${u.jev_calls} · Muse ${u.muse_calls} (${u.muse_input_tokens}+${u.muse_output_tokens} tokens${cost})`]]));
+  }));
+
+  // Acciones
+  const actions = el("div", "actions");
+  if (p && c.direction !== "esperar") {
+    const openBtn = el("button", "btn primary", "La abrí");
+    openBtn.title = "Registra en tu diario que abriste esta operación (con tu precio real)";
+    openBtn.onclick = () => openFromCard(c);
+    actions.append(openBtn);
+  }
+  const copy = el("button", "btn", "Copiar datos");
+  copy.onclick = () => {
+    const lines = [`${c.symbol} ${c.timeframe} — ${c.direction.toUpperCase()} ${pct(c.probability)}`];
+    if (c.notice) lines.push("AVISO: " + c.notice);
+    if (p) lines.push(`Entrada ${fmtPrice(p.entry)} | SL ${fmtPrice(p.sl)} | TP1 ${fmtPrice(p.tp1)} | Qty ${fmtQty(p.qty)}`);
+    lines.push(...c.reasons, `Vela: ${c.candle_time}`, c.disclaimer);
+    navigator.clipboard.writeText(lines.join("\n"));
+    copy.textContent = "Copiado"; setTimeout(() => copy.textContent = "Copiar datos", 1200);
+  };
+  actions.append(copy);
+  root.append(actions);
+  root.append(el("div", "disclaimer", c.disclaimer));
+  if (window.innerWidth <= 980) $("card-wrap").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// El perfil solo cambia el tamaño: misma operación con cada perfil, el elegido resaltado
+function profilesBlock(c) {
+  const box = el("div", "profiles");
+  box.append(el("h2", "section-title", "Misma operación según el perfil"));
+  const t = el("table"), head = el("tr");
+  for (const [h, cls] of [["Perfil"], ["Riesgo"], ["Tamaño"], ["Nocional", "opt"], ["Pérdida en SL"], ["Ganancia", "opt"]])
+    head.append(el("th", cls, h));
+  t.append(head);
+  for (const [name, q] of Object.entries(c.perfiles)) {
+    const tr = el("tr", name === c.profile ? "sel" : null);
+    const cells = q.operable
+      ? [[`${q.risk_pct} %`], [fmtQty(q.qty)], [fmtUsd(q.notional), "opt"], [fmtUsd(q.loss_at_sl)], [fmtUsd(q.gain_at_tp1), "opt"]]
+      : [[`${q.risk_pct} %`], ["no operable"], ["—", "opt"], ["—"], ["—", "opt"]];
+    tr.append(el("td", null, name));
+    for (const [v, cls] of cells) tr.append(el("td", cls, v));
+    t.append(tr);
+  }
+  box.append(t, el("div", "hint", "El perfil solo cambia cuánto arriesgas: la dirección, la probabilidad y los " +
+    "niveles son los mismos. Tamaños nominales, antes de los límites de cartera y de liquidez."));
+  return box;
+}
+
+// ------------------------------------------------------------------ ahora: último escaneo
+const hhmm = (t) => new Date(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+
+async function loadNow() {
+  try { NOW = await (await fetch("/api/ultimo_escaneo")).json(); } catch (e) { NOW = null; }
+  renderNow();
+}
+
+function renderNow() {
+  const sub = $("now-sub"), list = $("now-list"), hint = $("now-hint");
+  list.replaceChildren(); hint.textContent = "";
+  if (!OPTS.tf_ms) { sub.textContent = ""; return; }
+  const tf = OPTS.tf_ms, now = Date.now();
+  const lastClose = Math.floor(now / tf) * tf;
+  const sinceMin = (now - lastClose) / 60000;
+  const open = OPTS.ventana_min && sinceMin <= OPTS.ventana_min;
+  const scanAt = NOW && NOW.generated_at ? Date.parse(NOW.generated_at) : null;
+  const current = scanAt != null && scanAt >= lastClose && NOW.strategy === OPTS.strategy;
+
+  if (!current) {
+    sub.textContent = `Vela de ${OPTS.timeframe} cerrada a las ${hhmm(lastClose)} · sin escanear todavía`;
+    hint.textContent = "El scanner en segundo plano escanea unos segundos después de cada cierre y te avisa. " +
+      "Si no aparece nada, comprueba que corre (./iniciar.sh estado) o pulsa Escanear.";
+    return;
+  }
+  const cards = NOW.cards || [], st = NOW.stats || {};
+  const entries = cards.filter((c) => c.direction !== "esperar");
+  const dropped = cards.filter((c) => c.direction === "esperar" && c.strategy_signal);
+  sub.textContent = `Vela cerrada a las ${hhmm(lastClose)} · escaneada a las ${hhmm(scanAt)} · ` +
+    `${st.analizados ?? "?"} pares, ${st.con_senal ?? cards.length} con señal, ${entries.length} entradas`;
+  const row = (c, isEntry) => {
+    const r = el("div", "row" + (isEntry && open ? "" : " muted"));
+    const side = isEntry ? c.direction : ((c.strategy_signal || {}).direction === "SHORT" ? "venta" : "compra");
+    const l = el("div", "l");
+    const last = (c.reasons || []).slice(-1)[0] || "";
+    const why = isEntry ? (c.senal_repetida ? "continuación de una señal anterior" : `prob. ${pct(c.probability)}`)
+      : last.replace(/^(Cartera|Ejecución|Límite de pérdidas|Modelo local):\s*/, "").replace(/\s*→ no (abrir|entrar)$/, "");
+    l.append(el("span", "t", c.symbol.replace("USDT", "")), el("span", "d", why));
+    const right = el("div", "r");
+    right.append(el("span", "badge " + (isEntry ? side : "off"), isEntry ? side : "no"));
+    if (isEntry && open) {
+      const b = el("button", "btn small primary", "Analizar ahora");
+      b.title = "Análisis fresco con el precio actual y tu perfil";
+      b.onclick = () => analyze(c.symbol);
+      right.append(b);
+    }
+    r.append(l, right);
+    return r;
+  };
+  entries.forEach((c) => list.append(row(c, true)));
+  dropped.forEach((c) => list.append(row(c, false)));
+  if (!cards.length) hint.textContent = "Ningún par tiene el RSI en zona extrema en esta vela. " +
+    `Próximas señales a las ${hhmm(lastClose + tf)}.`;
+  else if (!open && entries.length) hint.textContent = "La ventana de entrada de esta vela ya cerró: estas entradas " +
+    `ya no son el trade validado. Próximas señales a las ${hhmm(lastClose + tf)}.`;
+  else if (open && entries.length) hint.textContent = "Pulsa «Analizar ahora» antes de operar: comprueba el precio " +
+    "actual, el spread y tu cartera.";
+}
+
+// ------------------------------------------------------------------ escaneo
+function stat(label, value) { const s = el("span", "stat"); s.append(el("b", null, String(value)), document.createTextNode(" " + label)); return s; }
+
+function renderScan(cards, stats) {
+  $("scan").classList.remove("hidden");
+  stats = stats || {};
+  const entries = cards.filter((c) => c.direction !== "esperar").slice(0, 10);
+  const discarded = cards.filter((c) => c.direction === "esperar" && c.strategy_signal);
+  const st = $("scan-stats"); st.replaceChildren();
+  if (stats.analizados != null) st.append(stat("pares", stats.analizados));
+  if (stats.con_senal != null) st.append(stat("con señal", stats.con_senal));
+  st.append(stat("entradas", entries.length));
+  if (discarded.length) st.append(stat("descartadas", discarded.length));
+  if (stats.errores) st.append(stat("sin datos", stats.errores));
+
+  const list = $("scan-list"); list.replaceChildren();
+  if (!entries.length && !discarded.length) {
+    list.append(el("div", "hint", stats.con_senal === 0
+      ? "Ningún par tiene ahora el RSI en zona extrema: sin momentum. Prueba en la próxima ventana."
+      : "Ninguna entrada en este momento."));
+    return;
+  }
+  const item = (c, isEntry, i) => {
+    const r = el("div", "row" + (isEntry ? "" : " muted"));
+    const side = isEntry ? c.direction : ((c.strategy_signal || {}).direction === "SHORT" ? "venta" : "compra");
+    const l = el("div", "l");
+    const t = el("span", "t", (isEntry && i < 3 ? "★ " : "") + c.symbol.replace("USDT", ""));
+    // Descartadas: el motivo corto (sin el prefijo de la capa ni la coletilla "→ no abrir")
+    const last = (c.reasons || []).slice(-1)[0] || "descartada";
+    const short = last.replace(/^(Cartera|Ejecución|Límite de pérdidas|Modelo local):\s*/, "")
+                      .replace(/\s*→ no (abrir|entrar)$/, "");
+    l.append(t, el("span", "d", isEntry ? `entrada ${fmtPrice((c.plan || {}).entry)}` : short));
+    const right = el("div", "r");
+    right.append(el("span", "badge " + (isEntry ? side : "off"), isEntry ? side : "no"),
+                 el("div", null, pct(isEntry ? c.probability : c.model_score)));
+    r.append(l, right);
+    r.onclick = () => renderCard(c);
+    return r;
+  };
+  entries.forEach((c, i) => list.append(item(c, true, i)));
+  discarded.forEach((c) => list.append(item(c, false)));
+}
+
+// ------------------------------------------------------------------ diario
+async function loadPositions() { renderPositions(await (await fetch("/api/posiciones")).json()); }
+
+function renderPositions(d) {
+  if (!d || !d.activa) return;
+  $("positions").classList.remove("hidden");
+  const k = d.cartera, s = d.resumen;
+  const st = $("pos-stats"); st.replaceChildren();
+  st.append(stat("abiertas", `${k.posiciones_abiertas}/${k.max_posiciones}`),
+            stat("de riesgo", `${k.riesgo_abierto_pct.toFixed(2)} % / ${k.riesgo_max_pct} %`));
+  if (s.cerradas) st.append(stat("cerradas", s.cerradas), stat("R total", (s.R_total >= 0 ? "+" : "") + s.R_total));
+  $("pos-meter").style.width = Math.min(100, k.riesgo_abierto_pct / k.riesgo_max_pct * 100) + "%";
+  const list = $("pos-list"); list.replaceChildren();
+  if (!d.abiertas.length) { list.append(el("div", "hint", "Sin posiciones abiertas.")); return; }
+  for (const p of d.abiertas) {
+    const r = el("div", "row"); r.style.cursor = "default";
+    const l = el("div", "l");
+    l.append(el("span", "t", p.symbol.replace("USDT", "")),
+             el("span", "d num", `${fmtPrice(p.entry)} → SL ${fmtPrice(p.sl)} · riesgo ${fmtUsd(p.risk_usdt)}`));
+    const right = el("div", "r");
+    const btn = el("button", "btn small", "Cerrar"); btn.onclick = () => closePosition(p);
+    right.append(el("span", "badge " + p.direction, p.direction), btn);
+    right.style.display = "flex"; right.style.gap = "8px"; right.style.alignItems = "center";
+    r.append(l, right); list.append(r);
+  }
+}
+
+async function openFromCard(c) {
+  const p = c.plan;
+  const entry = prompt(`Precio REAL al que entraste en ${c.symbol} (${c.direction}):`, String(p.entry));
+  if (entry === null) return;
+  const qty = prompt("Cantidad que abriste:", String(p.qty));
+  if (qty === null) return;
+  try {
+    const d = await post("/api/posiciones/abrir", {
+      symbol: c.symbol, direction: c.direction, entry: Number(entry.replace(",", ".")),
+      sl: p.sl, tp1: p.tp1, qty: Number(qty.replace(",", ".")), model_score: c.model_score,
+      candle_time: c.candle_time, profile: c.profile });
+    renderPositions(d);
+    setBusy(false, `Registrada: ${c.symbol} ${c.direction}. Vuelve a analizar para ver la cartera actualizada.`);
+  } catch (e) { showError(e.message); }
+}
+
+async function closePosition(p) {
+  const px = prompt(`Precio REAL al que cerraste ${p.symbol}:`, String(p.entry));
+  if (px === null) return;
+  try {
+    const d = await post("/api/posiciones/cerrar", { id: p.id, exit_price: Number(px.replace(",", ".")) });
+    renderPositions(d);
+    const r = d.posicion.R;
+    setBusy(false, `Cerrada ${p.symbol}: ${r >= 0 ? "+" : ""}${r.toFixed(2)} R (${fmtUsd(d.posicion.pnl_usdt)}).`);
+  } catch (e) { showError(e.message); }
+}
+
+$("btn-analyze").onclick = () => analyze();
+$("btn-scan").onclick = scan;
+$("profile").addEventListener("change", () => { if (LAST) analyze(LAST.symbol); });
+$("symbol").addEventListener("keydown", (e) => { if (e.key === "Enter") analyze(); });
+loadOptions().catch((e) => showError("No se pudo cargar la configuración: " + e.message));
+loadPositions().catch(() => {});
+</script>
+</body>
+</html>

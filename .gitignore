@@ -1,0 +1,26 @@
+# Claves y ajustes de esta máquina
+.env
+config.local.yaml
+
+# Entorno y cachés
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+cache/
+
+# Registros privados y pruebas en curso: publicar las señales del forward test o de la sombra
+# permitiría calcular sus rendimientos antes de la condición de parada (PREREG_FORWARD.md §7).
+logs/
+diario/
+respaldos/
+forward_out/
+
+# Datos descargados (se regeneran con el código)
+datos/
+bt_out/
+archivo/
+
+# Notas personales
+notas.txt

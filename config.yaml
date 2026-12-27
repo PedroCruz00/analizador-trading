@@ -1,0 +1,293 @@
+# Configuración del analizador. Una sección por capa del flujo:
+#   datos -> estrategia (activa) / features -> jev -> muse -> riesgo -> tarjeta (ui)
+# Una clave desconocida o con tipo incorrecto da error al arrancar.
+# "_pct" en %, p. ej. 0.3 = 0.3 %. risk_per_trade y comisiones en fracción (0.01 = 1 %).
+
+# --------------------------------------------------------------------------- #
+# Estrategias. `estrategia_activa` elige la que usan la tarjeta, el scanner, el
+# backtester. Las subsecciones son solo organización.
+# --------------------------------------------------------------------------- #
+estrategia_activa: momentum_4h
+
+# Compartido por todas las estrategias (y SOLO aquí): universo, riesgo del backtest,
+# costes, funding y partición in/out-of-sample.
+estrategia_comun:
+  universo:
+    min_volume_24h_usdt: 10000000.0
+    priority_pairs: [BTCUSDT, ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT,
+                     DOGEUSDT, ADAUSDT, AVAXUSDT, LINKUSDT, DOTUSDT]
+    exclude_substrings: [UP, DOWN, BULL, BEAR, HALF, HEDGE]
+
+  riesgo_backtest:
+    risk_per_trade: 0.01      # máx. 0.02 (regla de la estrategia)
+    max_concurrent: 2
+    max_per_symbol: 1
+    initial_equity: 10000.0
+    max_leverage: 5.0         # tope de nocional / equity en el backtest
+
+  costes:
+    commission_per_side: 0.0005   # también se usa para estimar la pérdida en SL de la tarjeta
+    slippage_per_side: 0.0002
+    apply_funding: false
+    funding_rate_8h: 0.0001
+
+  validacion:
+    oos_fraction: 0.30
+
+estrategias:
+  # Continuación por RSI en 4h. Definida en PREREGISTRATION.md: no cambiar la señal
+  # (rsi_threshold, k_atr, timeout_bars) después de ver resultados de la validación.
+  momentum_4h:
+    timeframes:
+      signal_tf: 4h
+      trend_tf: 4h
+      signal_window: 50         # historial mínimo (calentamiento de RSI/ATR)
+      trend_window: 50
+    senal:
+      rsi_period: 14
+      rsi_threshold: 70.0       # LONG si RSI >= 70, SHORT si RSI <= 30
+      atr_period: 14
+      k_atr: 1.5                # SL = TP = 1.5 ATR
+      min_rr: 1.0               # simétrico: RR = 1
+    categorias:                 # SOLO para las categorías de Jev/Muse: no tocan la señal
+      trend_ema_period: 21      # tendencia y extensión
+      adx_period: 14
+      volume_avg_period: 20
+      impulse_short_bars: 6     # 24 h
+      impulse_long_bars: 42     # 7 días
+      volatility_bins:          # ATR en % del precio
+        edges: [2.0, 4.0, 7.0]
+        labels: [baja, media, alta, extrema]
+      adx_bins:
+        edges: [20.0, 30.0, 45.0]
+        labels: [debil, moderada, fuerte, muy_fuerte]
+      volume_bins:              # volumen / su media
+        edges: [0.7, 1.3, 2.5]
+        labels: [bajo, normal, alto, muy_alto]
+      extension_bins:           # (precio - EMA) / ATR
+        edges: [-3.0, -1.5, 1.5, 3.0]
+        labels: [muy_por_debajo, por_debajo, cerca, por_encima, muy_por_encima]
+      impulse_short_bins:       # variación de 24 h en múltiplos de ATR
+        edges: [-3.0, -1.0, 1.0, 3.0]
+        labels: [caida_fuerte, caida, plano, subida, subida_fuerte]
+      impulse_long_bins:        # variación de 7 días en %
+        edges: [-20.0, -7.0, 7.0, 20.0]
+        labels: [caida_fuerte, caida, plano, subida, subida_fuerte]
+    simulacion:
+      exit_mode: tp1
+      timeout_bars: 12          # 12 velas de 4h = 2 días
+      recheck_rr_on_entry: false
+
+# --------------------------------------------------------------------------- #
+# Datos en vivo (Binance Futures, endpoints públicos, sin claves)
+# --------------------------------------------------------------------------- #
+datos:
+  timeout_s: 10.0
+  retries: 3
+  live_signal_candles: 499    # <500 pesa 2 en Binance; cubre ventana + calentamiento
+  live_trend_candles: 99
+  depth_limit: 20             # niveles del order book para la presión del libro
+  exchange_info_ttl_h: 24.0   # filtros de cantidad/precio cacheados en disco
+  max_stale_bars: 2           # retraso máximo tolerado antes de "datos obsoletos"
+  scan_workers: 8             # descargas en paralelo al escanear
+  scan_universe_limit: 80     # 40 -> 80 (2026-10-26, registrado en PREREG_FORWARD y PREREG_SOMBRA)
+  # Scanner continuo (solo el scanner en segundo plano):
+  scan_close_margin_s: 5.0    # escanea 5 s después de cada cierre de vela
+  scan_wait_chunk_s: 30.0     # espera en tramos con el reloj real: tras el reposo del Mac, escanea enseguida
+  scan_retry_s: 60.0          # si falla (p. ej. red al despertar), reintenta al minuto...
+  scan_retry_max: 5           # ...hasta 5 veces antes de esperar al próximo cierre
+
+# --------------------------------------------------------------------------- #
+# Features -> categorías (lo único que ve Jev). Tramos [a, b).
+# Sube "version" al cambiar umbrales o etiquetas.
+# --------------------------------------------------------------------------- #
+features:
+  version: "2"                # 2: momentum añade volatilidad, ADX, volumen, extensión e impulsos
+  spread_bps:                 # spread del libro en puntos básicos
+    edges: [1.0, 5.0]
+    labels: [estrecho, normal, amplio]
+  presion_libro:              # (bids - asks) / (bids + asks) en los primeros niveles
+    edges: [-0.3, -0.1, 0.1, 0.3]
+    labels: [venta_fuerte, venta, equilibrio, compra, compra_fuerte]
+  funding_pct:                # funding actual en %
+    edges: [-0.01, 0.01, 0.03]
+    labels: [negativo, neutral, positivo, extremo]
+  # Posicionamiento: SOLO contexto de Muse en el modo sombra (prompt v4); Jev no lo ve.
+  # Tramos fijados por la distribución de 40 pares el 2026-10-26 (niveles, sin resultados).
+  oi_24h_pct:                 # cambio del interés abierto (en USDT) en 24 h, en %
+    edges: [-10, -3, 3, 10]
+    labels: [cae_fuerte, cae, estable, sube, sube_fuerte]
+  largos_cortos:              # cuentas largas / cuentas cortas (todas las cuentas)
+    edges: [0.9, 1.3, 2.0, 3.0]
+    labels: [cortos_dominan, equilibrado, mas_largos, largos_cargados, largos_extremos]
+  presion_taker:              # volumen comprador / vendedor agresivo en 4 h
+    edges: [0.9, 0.97, 1.03, 1.1]
+    labels: [venta_fuerte, venta, equilibrio, compra, compra_fuerte]
+  senales_misma_direccion:    # pares con señal en la misma dirección en el mismo escaneo
+    edges: [2, 4, 9]
+    labels: [aislada, pocas, varias, masiva]
+
+# --------------------------------------------------------------------------- #
+# Riesgo de la tarjeta (capa determinista). Máx. 2 % por trade.
+# --------------------------------------------------------------------------- #
+riesgo:
+  capital_usdt: 10000.0
+  default_profile: conservador # 0,5 % por trade (2026-10-25): el backtest de cartera daba DD −36 % al 1 %
+  profiles:
+    conservador: {risk_pct: 0.5, max_leverage: 3.0}
+    moderado:    {risk_pct: 1.0, max_leverage: 5.0}
+    agresivo:    {risk_pct: 2.0, max_leverage: 10.0}
+  max_drift_atr: 0.5          # aviso si el precio se movió > N ATR desde el cierre analizado
+
+# --------------------------------------------------------------------------- #
+# Modelos. Claves solo por entorno o en .env (TYPESAFE_API_KEY, MODEL_API_KEY), nunca aquí.
+# --------------------------------------------------------------------------- #
+jev:                          # TypeSafe Jev (https://docs.typesafe.ai). Clave: TYPESAFE_API_KEY
+  # Desactivado (2026-10-24): la medición pre-registrada dio NO APORTA (jev_eval_out/).
+  enabled: false
+  mode: stub                  # stub | real
+  min_prob: 0.55              # prob. mínima de la dirección para mostrar la entrada
+  skip_without_signal: false  # true: ahorra llamadas cuando la estrategia no da señal
+  cache_size: 512
+  timeout_s: 5.0
+  retries: 2                  # ante 429 / 529 / errores de red, con espera creciente
+  # informativo: Jev se ve en la tarjeta pero NO filtra la estrategia (hasta medir su
+  # calibración con datos históricos). filtro: exige min_prob para mostrar la entrada.
+  role: informativo
+  model: jev-latest
+  base_url: https://api.typesafe.ai
+
+muse:                         # Meta Model API (https://dev.meta.ai/docs). Clave: MODEL_API_KEY
+  mode: stub                  # stub | real
+  # Desactivado (2026-10-25): en stub sus veredictos son reglas fijas que parecían una revisión
+  # real y podían vetar señales. --real lo activa para la sesión.
+  enabled: false
+  timeout_s: 60.0             # con reasoning medium, 20 s cortaba el 22 % de las revisiones (2026-11-03)
+  retries: 1
+  scan_top_n: 3               # al escanear, Muse solo revisa las N mejores
+  downgrade_factor: 0.85      # si Muse "rebaja", prob. x este factor
+  max_output_tokens: 4096     # incluye el razonamiento (Muse Spark razona siempre); más con medium
+  reasoning_effort: medium    # medium (2026-10-26, prompt v4): más análisis por señal, sigue en céntimos
+  prompt_version: "5"         # 5: + factores de vocabulario cerrado (f) para la cadena Muse -> Jev
+  cache_size: 256
+  # Modo contributor (decisión del usuario, 2026-10-24): solo viajan categorías de mercado
+  # público, par, dirección y probabilidad. Límite: 150 peticiones/min (de sobra aquí).
+  model: muse-spark-1.3-contributor   # estándar: muse-spark-1.3 ($1,25 / $0,15 / $4,25)
+  base_url: https://api.meta.ai/v1
+  price_input_per_m: 0.10     # USD / millón de tokens (solo para estimar el coste en la tarjeta)
+  price_cached_input_per_m: 0.002
+  price_output_per_m: 0.20
+
+# --------------------------------------------------------------------------- #
+# Nivel 1 del árbol v1: modelo local validado (PREREG_MODELO_LOCAL.md, APORTA).
+# Puntúa cada señal de la estrategia; descarta las que quedan bajo el corte fijado en
+# entrenamiento y su probabilidad (calibrada) pasa a ser el titular de la tarjeta.
+# --------------------------------------------------------------------------- #
+modelo_local:
+  enabled: true
+  strategy: momentum_4h
+  path: modelos/momentum_local_v1.json   # coeficientes + corte (generado con --exportar)
+
+# --------------------------------------------------------------------------- #
+# Cartera: límites sobre las posiciones que YA tienes abiertas (diario local).
+# Reglas fijadas por principio (no optimizadas). No afectan al forward test.
+# --------------------------------------------------------------------------- #
+cartera:
+  enabled: true
+  max_posiciones: 3
+  max_por_direccion: 2          # 15 ventas a la vez serían una sola apuesta gigante
+  riesgo_total_max_pct: 3.0     # suma de pérdidas en SL de lo abierto, en % del capital
+  reducir_para_encajar: true    # si no cabe entera, se reduce el tamaño en vez de descartarla
+  diario: diario/posiciones.jsonl
+
+# --------------------------------------------------------------------------- #
+# Guardas de ejecución manual: ¿sigue siendo el trade validado? (fijadas por principio)
+# --------------------------------------------------------------------------- #
+ejecucion:
+  enabled: true
+  max_deriva_atr: 0.5           # no entrar si el precio se alejó más de 0,5 ATR de la señal
+  max_minutos_desde_cierre: 60  # no entrar más de 1 h después del cierre de la vela de 4h
+  max_spread_bps: 10.0          # no entrar con spread > 10 puntos básicos
+  profundidad_min_x: 5.0        # el libro en tu lado debe tener >= 5x tu nocional (si no, reduce)
+  margen_mantenimiento_pct: 1.0 # para calcular el apalancamiento máximo seguro (margen aislado)
+  colchon_liquidacion_pct: 0.5
+  repetida_lookback_x_timeout: 3 # señal repetida: mira 3 x timeout velas atrás (se usa siempre)
+
+# --------------------------------------------------------------------------- #
+# Tamaño dinámico y límites de pérdida, con tus operaciones REALES del diario.
+# Fijados por principio (no optimizados).
+# --------------------------------------------------------------------------- #
+limites:
+  enabled: true
+  usar_capital_actual: true       # tamaño sobre capital inicial + PnL realizado
+  racha_perdedora_reducir: 4      # 4 pérdidas seguidas -> medio tamaño hasta la próxima ganadora
+  drawdown_reducir_pct: 10.0      # caída >= 10 % desde el máximo -> medio tamaño
+  drawdown_pausa_pct: 20.0        # caída >= 20 % -> no abrir nuevas
+  perdida_semanal_pausa_pct: 3.0  # pérdidas >= 3 % del capital en 7 días -> no abrir nuevas
+  factor_reduccion: 0.5
+
+# Avisos del sistema (macOS) cuando el scanner encuentra entradas que pasan todas las capas.
+# Las entradas de momentum_4h solo son operables la 1ª hora tras cada cierre de 4h.
+avisos:
+  enabled: true
+  sonido: Glass                 # "" para silenciar
+  avisar_errores: true          # avisa si un escaneo falla (el forward test estaría sin registrar)
+  # Copia de los avisos a Telegram. Viaja solo el texto del aviso (par, dirección, probabilidad).
+  # Claves en .env: TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID (python -m analizador.notify --chat-id).
+  telegram: false               # requiere claves en .env
+  telegram_timeout_s: 10.0
+  # Consultas desde el chat: «escaneo» o un par (btc). No se registran ni usan Jev / Muse.
+  telegram_comandos: true
+  telegram_poll_s: 30.0         # espera de cada consulta a Telegram (long polling)
+  telegram_reintento_s: 15.0    # pausa si no hay red
+  telegram_max_lineas: 10       # entradas que se listan en «escaneo»
+
+# Modo sombra (PREREG_SOMBRA.md; activado con permiso del usuario el 2026-10-26): Jev y Muse REALES
+# revisan cada señal del scanner (también las que el modelo descarta) y se guarda en `archivo`.
+# NO cambian la tarjeta ni filtran: solo se mide al final si habrían mejorado el resultado.
+# Gasta dinero (céntimos al mes): apagado por defecto; se activa en config.local.yaml.
+sombra:
+  enabled: false
+  jev: true
+  muse: true
+  cadena: true                  # Muse razona (factores) -> Jev juzga: ¿objetivo antes que stop? (H5)
+  archivo: logs/sombra.jsonl
+  max_senales_por_escaneo: 30   # tope de coste por escaneo (cada señal = 1 llamada a cada modelo)
+  contexto_periodo: 1h          # posicionamiento para Muse (Binance /futures/data, público)
+  oi_horizonte_h: 24            # cambio del interés abierto en 24 h
+  taker_horizonte_h: 4          # presión compradora / vendedora agresiva en 4 h
+
+# Archivo de posicionamiento (interés abierto, largos/cortos, top traders, taker) de todo el
+# universo, para un futuro modelo local v2. Binance solo guarda ~30 días: lo actualiza el scanner.
+# Público y gratis. No afecta a señales, forward ni sombra. La primera descarga tarda ~10 min.
+posicionamiento:
+  enabled: false
+  archivo: datos/posicionamiento_1h.parquet
+  periodo: 1h
+  max_dias_atras: 29.0          # Binance da error más allá de 30 días
+  cada_horas: 24.0              # el scanner lo actualiza como mucho una vez al día
+  max_pares: 0                  # 0 = todo el universo (~118 pares)
+  pausa_s: 0.3                  # entre peticiones (límite de Binance por IP)
+
+# Copia local diaria de los registros que no se pueden regenerar (el forward test vive en
+# logs/analyses.jsonl). La hace el scanner tras cada escaneo; una por día como mucho.
+# Para protegerte de un fallo del disco, apunta `carpeta` a un disco externo.
+respaldo:
+  enabled: true
+  carpeta: respaldos
+  archivos: [logs/analyses.jsonl, logs/sombra.jsonl, diario/posiciones.jsonl, prereg_sellos.jsonl,
+             datos/posicionamiento_1h.parquet]
+  conservar_dias: 30
+
+ui:
+  host: 127.0.0.1             # solo accesible desde este ordenador
+  port: 8765
+  open_browser: true
+  # Aviso fijo en cada tarjeta, según el estado de validación de cada estrategia ("" = sin aviso).
+  # Titular de probabilidad sin modelo calibrado: acierto histórico medido (R > 0 en backtest)
+  historical_win_rate:
+    momentum_4h: 0.496           # motor corregido (2026-10-25)
+  historical_note:
+    momentum_4h: "29.110 trades de backtest con el motor corregido: 50 % en pares supervivientes, 49 % en retirados"
+  strategy_notice:
+    momentum_4h: "NO-GO tras corregir el motor del backtest (2026-10-25): la estrategia sola no tiene ventaja (−0,007 R). El modelo local sí separa: lo que descarta pierde (−0,12 R), lo que pasa queda en +0,03 R (no distinguible de 0). En forward test: no operes con dinero real."

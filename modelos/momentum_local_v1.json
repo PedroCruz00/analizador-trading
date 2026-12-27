@@ -1,0 +1,101 @@
+{
+  "version": "momentum_local_v1",
+  "features": [
+    "senal_estrategia",
+    "tendencia",
+    "volatilidad",
+    "fuerza_tendencia",
+    "volumen",
+    "extension",
+    "impulso_24h",
+    "impulso_7d",
+    "funding",
+    "btc_tendencia",
+    "btc_impulso_7d",
+    "alineacion_btc"
+  ],
+  "intercept": 0.01710587504839396,
+  "coefficients": {
+    "senal_estrategia": {
+      "compra": -0.009873328854269106,
+      "venta": 0.026698749393328787
+    },
+    "tendencia": {
+      "alcista": -0.009873328854269106,
+      "bajista": 0.026698749393328787
+    },
+    "volatilidad": {
+      "alta": 0.04616906408688352,
+      "baja": 0.13238369911783873,
+      "extrema": -0.1987346315920671,
+      "media": 0.03700728892640488
+    },
+    "fuerza_tendencia": {
+      "debil": -0.07499039086188848,
+      "fuerte": 0.03428071908237212,
+      "moderada": -0.03827315430663131,
+      "muy_fuerte": 0.09580824662520794
+    },
+    "volumen": {
+      "alto": -0.08717752469324205,
+      "bajo": 0.24244186127084885,
+      "muy_alto": -0.22472349820607998,
+      "normal": 0.08628458216753279
+    },
+    "extension": {
+      "cerca": 0.002104139988578265,
+      "muy_por_debajo": 0.06047173155035246,
+      "muy_por_encima": 0.023542060052311988,
+      "por_debajo": -0.04396013869503514,
+      "por_encima": -0.025332372357147803
+    },
+    "impulso_24h": {
+      "caida": 0.059341810464387204,
+      "caida_fuerte": -0.02382177059717786,
+      "plano": 0.003414008083621778,
+      "subida": -0.06554056654803175,
+      "subida_fuerte": 0.04343193913626002
+    },
+    "impulso_7d": {
+      "caida": 0.09102414892693696,
+      "caida_fuerte": -0.10926558660245599,
+      "plano": 0.13070663876680055,
+      "subida": -0.014049658564628966,
+      "subida_fuerte": -0.08159012198759266
+    },
+    "funding": {
+      "extremo": -0.024222357610954037,
+      "negativo": 0.01993752141179831,
+      "neutral": -0.00021345554111316855,
+      "positivo": 0.021323712279328562
+    },
+    "btc_tendencia": {
+      "alcista": -0.00819596558203379,
+      "bajista": 0.025021386121095224
+    },
+    "btc_impulso_7d": {
+      "caida": -0.2107902431121904,
+      "caida_fuerte": 0.13651994861706412,
+      "plano": 0.13274338780619438,
+      "subida": 0.12432174155525742,
+      "subida_fuerte": -0.1659694143272642
+    },
+    "alineacion_btc": {
+      "a_favor": 0.08096073941003085,
+      "en_contra": -0.06413531887096423
+    }
+  },
+  "cut": 0.5158500242362012,
+  "prereg_sha256": "c23861b28129bada68a34b9489eb62aaeb057f876c718b9f47ea9cc7552b867b",
+  "n_entrenamiento": 18128,
+  "resultado_prueba": {
+    "delta": 0.22562006236716275,
+    "ic95": [
+      0.1380514195477032,
+      0.31133829631617593
+    ],
+    "auc_acierto": 0.5639261410193512
+  },
+  "btc_symbol": "BTCUSDT",
+  "btc_ema_period": 50
+}

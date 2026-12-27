@@ -1,0 +1,24 @@
+{
+  "llamadas": 100,
+  "segundos": 5.1,
+  "tokens_entrada": 126284,
+  "tokens_salida": 9853,
+  "modelo": [
+    "jev-1.14.0"
+  ],
+  "p_lado": {
+    "min": 0.58,
+    "p25": 0.69,
+    "mediana": 0.76,
+    "p75": 0.802,
+    "max": 0.92,
+    "desv": 0.083,
+    "valores_distintos": 32
+  },
+  "p_esperar_mediana": 0.12,
+  "preguntas_pequenas_desv": {
+    "continuacion": 0.037,
+    "agotamiento": 0.106,
+    "condiciones_normales": 0.075
+  }
+}

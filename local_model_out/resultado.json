@@ -1,0 +1,152 @@
+{
+  "veredicto": "APORTA",
+  "criterios": {
+    "delta >= 0.05": true,
+    "IC95 inferior > 0": true,
+    "positivo en supervivientes y en retirados": true,
+    "positivo en ambas mitades temporales": true
+  },
+  "n": 19921,
+  "media_R": -0.02001706703181969,
+  "tercio_alto_R": 0.0741799226071891,
+  "tercio_bajo_R": -0.11968227673633149,
+  "delta": 0.1938621993435206,
+  "ic95": [
+    0.09210428450626466,
+    0.2947663915052748
+  ],
+  "delta_por_pool": {
+    "retirados": 0.2441,
+    "supervivientes": 0.146
+  },
+  "auc_acierto": 0.5536416752873554,
+  "brier_jev": 0.2475774024007594,
+  "brier_tasa_base": 0.24999357370755593,
+  "valores_distintos_de_p": 4957,
+  "calibracion_deciles": [
+    {
+      "p_media": 0.402,
+      "acierto": 0.387,
+      "n": 1993
+    },
+    {
+      "p_media": 0.447,
+      "acierto": 0.466,
+      "n": 1992
+    },
+    {
+      "p_media": 0.468,
+      "acierto": 0.46,
+      "n": 1992
+    },
+    {
+      "p_media": 0.483,
+      "acierto": 0.491,
+      "n": 1992
+    },
+    {
+      "p_media": 0.495,
+      "acierto": 0.505,
+      "n": 1992
+    },
+    {
+      "p_media": 0.507,
+      "acierto": 0.515,
+      "n": 1992
+    },
+    {
+      "p_media": 0.522,
+      "acierto": 0.499,
+      "n": 1992
+    },
+    {
+      "p_media": 0.542,
+      "acierto": 0.541,
+      "n": 1992
+    },
+    {
+      "p_media": 0.558,
+      "acierto": 0.54,
+      "n": 1992
+    },
+    {
+      "p_media": 0.577,
+      "acierto": 0.572,
+      "n": 1992
+    }
+  ],
+  "preguntas_pequenas_delta": {},
+  "delta_por_mitad": {
+    "primera": 0.2016,
+    "segunda": 0.1858
+  },
+  "modo": "re-ejecucion_motor_corregido",
+  "fecha_utc": "2026-10-26T00:22:51+00:00",
+  "corte_datos": "2026-10-23 23:10:09+00:00",
+  "sellos": {
+    "validacion": {
+      "sellado_utc": "2026-10-26T00:21:35+00:00",
+      "archivo": "Preregistration.md",
+      "sha256": "8f005b8183aef7e86d2eac634e48bbba0904f94863ea172c10fe8e3153dab9fb",
+      "nota": "re-sello: fallo del motor (run_portfolio miraba el futuro); re-ejecución única, mismos pares y ventana"
+    },
+    "modelo_local": {
+      "sellado_utc": "2026-10-26T00:21:35+00:00",
+      "archivo": "PREREG_MODELO_LOCAL.md",
+      "sha256": "721fcc77e211e4c2671af8bb203fb760230ee6672e900685c51775f117d07e1b",
+      "nota": "re-sello: fallo del motor; re-ejecución única con trades corregidos; el modelo en vivo (v1) no cambia"
+    }
+  },
+  "corte_tercio_bajo_entrenamiento": 0.4814140133152497,
+  "coeficientes_principales": [
+    [
+      "btc_impulso_7d_caida",
+      -0.34
+    ],
+    [
+      "btc_impulso_7d_caida_fuerte",
+      0.214
+    ],
+    [
+      "impulso_7d_plano",
+      0.145
+    ],
+    [
+      "volatilidad_extrema",
+      -0.138
+    ],
+    [
+      "impulso_7d_caida_fuerte",
+      -0.135
+    ],
+    [
+      "impulso_24h_plano",
+      0.131
+    ],
+    [
+      "btc_impulso_7d_subida",
+      0.115
+    ],
+    [
+      "impulso_24h_subida",
+      -0.1
+    ],
+    [
+      "impulso_7d_subida_fuerte",
+      -0.082
+    ],
+    [
+      "volatilidad_baja",
+      0.075
+    ],
+    [
+      "btc_impulso_7d_plano",
+      0.073
+    ],
+    [
+      "impulso_7d_caida",
+      0.073
+    ]
+  ],
+  "n_entrenamiento": 14570
+}

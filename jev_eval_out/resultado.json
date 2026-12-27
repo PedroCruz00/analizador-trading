@@ -1,0 +1,90 @@
+{
+  "veredicto": "NO APORTA",
+  "criterios": {
+    "delta >= 0.05": false,
+    "IC95 inferior > 0": false,
+    "positivo en supervivientes y en retirados": false
+  },
+  "n": 5000,
+  "media_R": 0.022980606915772365,
+  "tercio_alto_R": 0.001973732518919495,
+  "tercio_bajo_R": 0.008299964369860248,
+  "delta": -0.006326231850940754,
+  "ic95": [
+    -0.08634198828685702,
+    0.07080522825078935
+  ],
+  "delta_por_pool": {
+    "retirados": 0.0394,
+    "supervivientes": -0.0505
+  },
+  "auc_acierto": 0.5040931574555615,
+  "brier_jev": 0.3256225020630548,
+  "brier_tasa_base": 0.24984623999999994,
+  "valores_distintos_de_p": 48,
+  "calibracion_deciles": [
+    {
+      "p_media": 0.638,
+      "acierto": 0.454,
+      "n": 500
+    },
+    {
+      "p_media": 0.696,
+      "acierto": 0.526,
+      "n": 500
+    },
+    {
+      "p_media": 0.722,
+      "acierto": 0.504,
+      "n": 500
+    },
+    {
+      "p_media": 0.744,
+      "acierto": 0.53,
+      "n": 500
+    },
+    {
+      "p_media": 0.761,
+      "acierto": 0.564,
+      "n": 500
+    },
+    {
+      "p_media": 0.778,
+      "acierto": 0.508,
+      "n": 500
+    },
+    {
+      "p_media": 0.801,
+      "acierto": 0.526,
+      "n": 500
+    },
+    {
+      "p_media": 0.836,
+      "acierto": 0.51,
+      "n": 500
+    },
+    {
+      "p_media": 0.884,
+      "acierto": 0.506,
+      "n": 500
+    },
+    {
+      "p_media": 0.913,
+      "acierto": 0.496,
+      "n": 500
+    }
+  ],
+  "preguntas_pequenas_delta": {
+    "continuacion": 0.0906,
+    "agotamiento": -0.0752,
+    "condiciones_normales": 0.0667
+  },
+  "tokens": {
+    "entrada": 1971300,
+    "salida": 153776,
+    "llamadas": 1561
+  },
+  "modelo": [
+    "jev-1.14.0"
+  ]
+}

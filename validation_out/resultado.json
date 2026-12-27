@@ -1,0 +1,150 @@
+{
+  "modo": "re-ejecucion_motor_corregido",
+  "fecha_utc": "2026-10-26T00:22:51+00:00",
+  "corte_datos": "2026-10-23 23:10:09+00:00",
+  "sellos": {
+    "validacion": {
+      "sellado_utc": "2026-10-26T00:21:35+00:00",
+      "archivo": "Preregistration.md",
+      "sha256": "8f005b8183aef7e86d2eac634e48bbba0904f94863ea172c10fe8e3153dab9fb",
+      "nota": "re-sello: fallo del motor (run_portfolio miraba el futuro); re-ejecución única, mismos pares y ventana"
+    },
+    "modelo_local": {
+      "sellado_utc": "2026-10-26T00:21:35+00:00",
+      "archivo": "PREREG_MODELO_LOCAL.md",
+      "sha256": "721fcc77e211e4c2671af8bb203fb760230ee6672e900685c51775f117d07e1b",
+      "nota": "re-sello: fallo del motor; re-ejecución única con trades corregidos; el modelo en vivo (v1) no cambia"
+    }
+  },
+  "pares": [
+    "ZECUSDT",
+    "1000PEPEUSDT",
+    "NEARUSDT",
+    "HYPEUSDT",
+    "ENAUSDT",
+    "WLDUSDT",
+    "AKEUSDT",
+    "AGTUSDT",
+    "SUIUSDT",
+    "PUMPUSDT",
+    "UNIUSDT",
+    "BTRUSDT",
+    "PAXGUSDT",
+    "TAOUSDT",
+    "GTCUSDT",
+    "FILUSDT",
+    "QUSDT",
+    "BCHUSDT",
+    "INJUSDT",
+    "XMRUSDT",
+    "DASHUSDT",
+    "ARBUSDT",
+    "BMTUSDT",
+    "QNTUSDT",
+    "STRKUSDT",
+    "TRUMPUSDT",
+    "AAVEUSDT",
+    "LTCUSDT",
+    "ARKUSDT",
+    "TIAUSDT",
+    "ONDOUSDT",
+    "ALTUSDT",
+    "PENGUUSDT",
+    "ERAUSDT",
+    "SOPHUSDT",
+    "ZROUSDT",
+    "DOODUSDT",
+    "IOSTUSDT",
+    "BRUSDT",
+    "FETUSDT"
+  ],
+  "fecha_utc_original": "2026-10-23T23:10:09+00:00",
+  "resultado_original": {
+    "veredicto": "GO",
+    "n_trades": 13480,
+    "media_R": 0.06765207917587916,
+    "ic95": [
+      0.02868474926925461,
+      0.10620225528731804
+    ]
+  },
+  "criterios": {
+    "min_media_R": 0.05,
+    "ic": 0.95,
+    "min_trades": 400,
+    "min_pares_positivos": 0.6
+  },
+  "resultado": {
+    "veredicto": "NO-GO",
+    "criterios": {
+      "media_R >= 0.05": false,
+      "IC95 inferior > 0": false,
+      "n_trades >= 400": true,
+      "positiva en ambas mitades": "False",
+      ">= 60% de pares positivos": false
+    },
+    "n_trades": 10904,
+    "media_R": -0.006464264033108632,
+    "ic95": [
+      -0.044501376136399096,
+      0.030479380782803333
+    ],
+    "sigma_R": 0.9297094412054115,
+    "n_necesaria_para_0.05R": 1329,
+    "profit_factor": 0.9858481306561768,
+    "mitades": {
+      "corte": "2023-10-29 08:00:00+00:00",
+      "media_1": -0.02206210614506933,
+      "media_2": -0.00038219914840655636,
+      "n_1": 3059,
+      "n_2": 7845
+    },
+    "pares": {
+      "n": 40,
+      "positivos": 18,
+      "fraccion_positivos": 0.45,
+      "media_por_par": {
+        "1000PEPEUSDT": 0.1324,
+        "AAVEUSDT": -0.0067,
+        "AGTUSDT": -0.067,
+        "AKEUSDT": 0.0134,
+        "ALTUSDT": -0.0694,
+        "ARBUSDT": 0.091,
+        "ARKUSDT": 0.0121,
+        "BCHUSDT": 0.0144,
+        "BMTUSDT": -0.0987,
+        "BRUSDT": -0.0545,
+        "BTRUSDT": -0.0324,
+        "DASHUSDT": -0.018,
+        "DOODUSDT": -0.0567,
+        "ENAUSDT": 0.1033,
+        "ERAUSDT": 0.0069,
+        "FETUSDT": 0.0714,
+        "FILUSDT": -0.0175,
+        "GTCUSDT": 0.0027,
+        "HYPEUSDT": 0.0239,
+        "INJUSDT": 0.0287,
+        "IOSTUSDT": -0.1187,
+        "LTCUSDT": -0.0699,
+        "NEARUSDT": 0.0316,
+        "ONDOUSDT": -0.0729,
+        "PAXGUSDT": -0.0334,
+        "PENGUUSDT": -0.0008,
+        "PUMPUSDT": -0.0245,
+        "QNTUSDT": -0.0698,
+        "QUSDT": -0.0486,
+        "SOPHUSDT": -0.0318,
+        "STRKUSDT": 0.0246,
+        "SUIUSDT": 0.0129,
+        "TAOUSDT": 0.0426,
+        "TIAUSDT": 0.031,
+        "TRUMPUSDT": -0.0102,
+        "UNIUSDT": -0.0237,
+        "WLDUSDT": 0.0432,
+        "XMRUSDT": -0.1444,
+        "ZECUSDT": 0.0012,
+        "ZROUSDT": -0.0048
+      }
+    }
+  }
+}

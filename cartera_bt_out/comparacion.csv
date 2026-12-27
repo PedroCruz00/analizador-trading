@@ -1,0 +1,5 @@
+,trades,media_R,total_R,max_drawdown_%,peor_racha_perdedora,meses_positivos_%
+"todas, sin límites (solo 1 por par)",19921.0,-0.02,-398.8,-99.7,71.0,37.5
+"filtro del modelo, sin límites",7670.0,0.0615,471.5,-81.5,46.0,44.4
+"límites de cartera (3 pos., 2/dirección), sin filtro",4992.0,-0.0199,-99.3,-80.6,14.0,48.6
+filtro del modelo + límites de cartera,2222.0,0.0098,21.8,-52.6,12.0,48.6

@@ -1,0 +1,4 @@
+,trades,media_R,retorno_total_%,max_drawdown_%,a_medio_tamaño_%,omitidos_por_pausa
+"filtro + cartera, 1 % por trade",2222.0,0.0098,9.6,-53.1,0.0,0.0
+"filtro + cartera, 0,5 % por trade",2222.0,0.0098,8.1,-30.9,0.0,0.0
+"filtro + cartera, 0,5 % + límites de pérdida",1998.0,0.0128,17.2,-20.1,29.1,224.0

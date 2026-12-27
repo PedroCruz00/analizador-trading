@@ -1,305 +1,301 @@
 # Analizador de probabilidad de entrada
 
-Herramienta **bajo demanda** para Binance Futures USDT-M: eliges par y perfil de riesgo,
-pulsas **Analizar** y recibes una tarjeta con dirección, probabilidad, entrada, stop-loss,
-objetivos, tamaño de posición y el porqué. **Nunca ejecuta órdenes**: la decisión y la
-ejecución son siempre manuales.
+![Python](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-sin%20red%2C%20sin%20pytest-2ea44f)
+![Estado](https://img.shields.io/badge/estado-investigaci%C3%B3n-8250df)
+![Licencia](https://img.shields.io/badge/licencia-MIT-blue)
 
-## Uso
+Herramienta de análisis para futuros perpetuos de Binance (USDT-M): eliges un par y un perfil de
+riesgo, pulsas **Analizar** y recibes una tarjeta con dirección, probabilidad calibrada, entrada,
+stop-loss, objetivo, tamaño de posición y el porqué. **Nunca ejecuta órdenes.**
 
-La forma más sencilla: un solo script que crea el entorno virtual (`.venv`) si no existe, instala
-las dependencias solo si faltan o si cambió `requirements.txt`, valida la configuración y arranca.
+Más que la herramienta, este repositorio documenta **cómo se pone a prueba una idea de trading
+sin engañarse**: cada hipótesis se pre-registró y selló con un hash *antes* de ver los datos, se
+midió una sola vez y se publica el resultado tal cual, también cuando dice que no.
 
-```bash
-./iniciar.sh            # interfaz + scanner del forward test en segundo plano (recomendado)
-./iniciar.sh app        # solo la interfaz (./iniciar.sh app --real para usar Muse real)
-./iniciar.sh estado     # ¿corre el scanner? + recuento del forward test
-./iniciar.sh detener    # detiene el scanner en segundo plano
-./iniciar.sh tests      # batería de tests
+> [!WARNING]
+> **La estrategia no tiene ventaja demostrada** (validación pre-registrada: NO-GO). Esto es un
+> proyecto de investigación, no asesoramiento financiero ni un servicio de señales. No lo uses
+> para operar con dinero real. El trading con apalancamiento puede liquidar tu capital.
+
+<details>
+<summary><b>English summary</b></summary>
+
+A research-grade signal analyzer for Binance USDT-M perpetual futures (Python, stdlib web UI, no
+order execution). Every hypothesis was **pre-registered and SHA-256 sealed before looking at test
+data**, run exactly once, and reported as-is:
+
+- **Momentum strategy (RSI 4h): NO-GO** — −0.006 R per trade, 95% CI [−0.045, +0.030], n = 10,904.
+  An earlier GO (+0.068 R) was traced to a **look-ahead bug in the backtest engine**, fixed,
+  documented and re-run once under a renewed seal.
+- **LLM zero-shot probability (Jev): DOES NOT ADD VALUE** — AUC 0.504, says 64–91% and is right ~50%.
+- **Local logistic model: ADDS VALUE** — top-vs-bottom tercile Δ +0.19 R, CI [+0.09, +0.29], well
+  calibrated; it mostly tells you what *not* to trade.
+- A blind forward test and a shadow test of the LLMs are running; their results stay hidden until
+  their pre-registered stopping rule.
+
+</details>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/preregistros-oscuro.png">
+    <img src="docs/img/preregistros-claro.png" alt="Estimación e IC95 de las tres pruebas pre-registradas frente al umbral de +0,05 R" width="820">
+  </picture>
+</p>
+
+## Contenido
+
+- [Qué hace](#qué-hace)
+- [Arquitectura](#arquitectura)
+- [La estrategia](#la-estrategia)
+- [Método: cómo se evita engañarse](#método-cómo-se-evita-engañarse)
+- [Resultados](#resultados)
+- [Dos fallos encontrados y cómo se trataron](#dos-fallos-encontrados-y-cómo-se-trataron)
+- [Pruebas en curso](#pruebas-en-curso)
+- [Probarlo](#probarlo)
+- [Limitaciones y próximos pasos](#limitaciones-y-próximos-pasos)
+
+## Qué hace
+
+Cada análisis pasa por capas independientes y termina en una tarjeta. La tarjeta dice "esperar"
+con su motivo cuando no hay entrada (lo normal: la estrategia da señal en ~1 de cada 65 análisis),
+y siempre muestra el aviso del estado de la validación.
+
+<p align="center">
+  <img src="docs/img/ui-tarjeta.png" alt="Tarjeta de análisis: dirección, probabilidad del modelo local, niveles, tamaño por perfil y comprobaciones de cada capa" width="760">
+</p>
+
+- **Escaneo** del universo (80 pares en ~5 s) con el porqué de cada descarte.
+- **Riesgo determinista**: el tamaño hace que la pérdida en el stop, comisiones incluidas, nunca
+  supere el % de riesgo del perfil; cantidades redondeadas a las reglas del par.
+- **Capas de protección**: límites de cartera (1 por par, 3 abiertas, 2 por dirección, 3 % de
+  riesgo total), límites de pérdida (medio tamaño tras rachas, pausa con drawdown), guardas de
+  ejecución (deriva del precio, spread, profundidad del libro, ventana de 60 min tras el cierre).
+- **Diario manual** ("La abrí"), avisos de macOS y Telegram, respaldo diario. Interfaz web local
+  sin dependencias (librería estándar de Python).
+
+<details>
+<summary>Ver la interfaz completa</summary>
+<p align="center"><img src="docs/img/ui-completa.png" alt="Interfaz completa: señales de la última vela, análisis, tarjeta, escaneo y posiciones" width="820"></p>
+</details>
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    A["Datos públicos de Binance<br/>velas 4h · libro · funding<br/>(en paralelo)"] --> B["Estrategia activa<br/>momentum_4h<br/>setup y niveles"]
+    B --> C["Features → categorías<br/>vocabulario cerrado,<br/>sin números crudos"]
+    C --> D["Modelo local v1<br/>logística calibrada:<br/>filtra el tercio bajo"]
+    D --> E["Muse / Jev (LLM)<br/>opcionales · solo opinan,<br/>nunca suben probabilidades"]
+    E --> F["Cartera · límites ·<br/>guardas de ejecución"]
+    F --> G["Riesgo determinista<br/>tamaño y redondeo<br/>(Decimal)"]
+    G --> H(["Tarjeta → decides tú"])
 ```
 
-El scanner sigue corriendo aunque cierres la interfaz (registro en `logs/scanner.log`). Manualmente:
+Principios no negociables, comprobados por tests y por una auditoría antes de cada cambio:
+
+1. **Nunca ejecutar órdenes**: ningún endpoint privado ni de trading.
+2. **Todo parámetro en [`config.yaml`](config.yaml)**, validado al arrancar; un test falla si el
+   esquema tiene un campo que el YAML no documenta.
+3. **A los LLM solo categorías con nombre**, nunca números crudos (limita alucinaciones y fugas).
+4. **Niveles y tamaño solo los calcula [`risk.py`](analizador/risk.py)**, de forma determinista.
+5. **Claves solo por entorno** (`.env`), nunca en código, config ni logs.
+6. **Modelos de pago en `stub` por defecto**: nada gasta dinero sin activarlo a propósito.
+
+La estrategia es idéntica en vivo y en backtest (`generate_signal` frente a `evaluate`, con test de
+paridad), y hay tests específicos de que el backtest no mira el futuro.
+
+## La estrategia
+
+`momentum_4h` ([definición sellada](Preregistration.md)): continuación tras un RSI extremo.
+
+| Elemento | Valor fijado |
+|---|---|
+| Señal | `RSI(14, 4h) ≥ 70` → compra · `RSI(14, 4h) ≤ 30` → venta |
+| Salida | stop y objetivo a 1,5 × ATR(14) (R simétrico); máximo 12 velas (2 días) |
+| Entrada | apertura de la vela siguiente; operable solo en la hora tras cada cierre de 4h |
+| Costes | taker 0,05 % + slippage 0,02 % por lado |
+
+**Por qué 4h.** Las comisiones son un % del nocional y el stop es un múltiplo del ATR: cuanto más
+corta la vela, más estrecho el stop y más pesan los costes medidos en R. En BTC y ETH, por debajo
+de 4h el coste de ida y vuelta (0,09–0,34 R) supera cualquier ventaja realista:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/costes-oscuro.png">
+    <img src="docs/img/costes-claro.png" alt="Coste de ida y vuelta en R por temporalidad para BTCUSDT y ETHUSDT" width="760">
+  </picture>
+</p>
+
+La idea vino de una fase de descubrimiento en 10 pares (24 meses): con RSI en sobrecompra el precio
+tendía a seguir subiendo (+0,06 R), pero con un error típico del mismo tamaño. **No concluyente**:
+por eso se validó en datos nuevos. Antes se había descartado otra estrategia (SMC, 15m) cuya mejor
+variante de 144 seguía en ≈ 0 R incluso sin costes ([detalle](docs/MANUAL.md#historial-estrategia-smc-descartada-sin-ventaja-demostrada)).
+
+## Método: cómo se evita engañarse
+
+| Riesgo | Cómo se controla |
+|---|---|
+| Ajustar criterios después de ver los resultados | **Pre-registro**: hipótesis, datos, criterios y decisión escritos antes ([5 documentos](#documentos-pre-registrados)). |
+| Retocar el documento sin que se note | **Sellado**: `python -m analizador.prereg sellar` guarda su SHA-256 con fecha en [`prereg_sellos.jsonl`](prereg_sellos.jsonl) (14 sellos); `verificar` detecta cualquier cambio. |
+| Sobreajuste a los pares del descubrimiento | **Partición por pares**: la validación usa 40 pares nuevos; los 10 del descubrimiento quedan "quemados". |
+| Probar muchas variantes hasta que una salga | **Una sola combinación** (RSI 70 / 1,5 ATR) y **una sola pasada**. |
+| Intervalos demasiado optimistas | **Bootstrap por bloques temporales**: las señales simultáneas se correlacionan; un IC ingenuo sería estrecho. |
+| Sesgo de supervivencia | Medición aparte en **96 pares retirados** de Binance. |
+| Que la ventaja dependa de un periodo | Criterio exigido **en ambas mitades** temporales. |
+| Re-ejecutar hasta obtener otro resultado | Si aparece un fallo, se corrige con un criterio objetivo, se documenta en el registro de cambios, se **re-sella** y se re-ejecuta **una vez**. |
+
+## Resultados
+
+Todos los resultados están en el repo, con los trades de cada prueba para poder verificarlos.
+
+| Prueba | Pregunta | Criterio fijado antes | Resultado | Veredicto |
+|---|---|---|---|---|
+| [Validación](Preregistration.md) · [datos](validation_out/) | ¿La señal gana neta de costes en pares nuevos? | media ≥ +0,05 R, IC95 > 0, ≥ 60 % de pares positivos, ambas mitades | **−0,006 R** · IC95 [−0,045, +0,030] · n = 10.904 · 18/40 pares positivos | **NO-GO** |
+| Robustez · [datos](robustness_out/) | ¿Y en pares retirados? | los mismos | **−0,034 R** · IC95 [−0,075, +0,004] · n = 18.206 · 33/96 | NO-GO |
+| [Jev](PREREG_JEV.md) · [datos](jev_eval_out/) | ¿La probabilidad de un LLM zero-shot ordena las señales? | Δ tercio alto − bajo ≥ +0,05 R, IC95 > 0, en supervivientes y retirados | **Δ −0,006 R** · IC95 [−0,086, +0,071] · AUC 0,504 · n = 5.000 | **NO APORTA** |
+| [Modelo local v1](PREREG_MODELO_LOCAL.md) · [datos](local_model_out/) | ¿Una logística sobre las categorías ordena las señales? | el mismo que Jev + ambas mitades | **Δ +0,194 R** · IC95 [+0,092, +0,295] · AUC 0,554 · n = 19.921 | **APORTA** |
+
+**Lectura honesta del modelo local.** Separa de verdad (positivo en supervivientes, retirados y en
+las dos mitades) y está calibrado, pero sobre todo sabe **qué no operar**: con su corte de
+entrenamiento, lo que descarta pierde −0,118 R (IC95 [−0,187, −0,050]) y lo que deja pasar queda en
++0,030 R (IC95 [−0,017, +0,077]), indistinguible de cero. Por eso está integrado como filtro y
+como titular de probabilidad, pero no convierte la estrategia en rentable.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/calibracion-oscuro.png">
+    <img src="docs/img/calibracion-claro.png" alt="Diagrama de fiabilidad: el modelo local sigue la diagonal; Jev predice 64-91 % y acierta cerca del 50 %" width="760">
+  </picture>
+</p>
+
+**El LLM sonaba seguro y no sabía.** Jev daba probabilidades altas y variadas (48 valores
+distintos), pero su acierto es plano en ~50 % en todos los deciles y su Brier (0,326) es peor que
+predecir siempre la tasa base (0,250). Una regresión logística de 44 coeficientes sobre 12
+categorías, en cambio, está calibrada. Es
+la razón de un principio del diseño: los LLM pueden opinar, nunca subir una probabilidad.
+
+**Qué hacen las reglas de riesgo sin ventaja** (descriptivo, conjunto de prueba del modelo, 1 %
+por trade; [`cartera_bt`](analizador/cartera_bt.py)):
+
+| Configuración | Trades | Media R | Máx. drawdown |
+|---|---|---|---|
+| Todas las señales, sin límites | 19.921 | −0,020 | −99,7 % |
+| Filtro del modelo + límites de cartera | 2.222 | +0,010 | −52,6 % |
+| … con 0,5 % por trade + límites de pérdida | 1.998 | +0,013 | **−20,1 %** |
+
+Las reglas no crean rentabilidad; acotan el daño. Un sistema sin ventaja con buena gestión del
+riesgo sigue sin ventaja, pero tarda mucho más en arruinarte.
+
+## Dos fallos encontrados y cómo se trataron
+
+**1. El motor de backtest miraba el futuro.** La primera validación dio **GO** (+0,068 R, IC95
+[+0,029, +0,106]). Revisando el código después apareció el fallo: `run_portfolio` liberaba un par
+si la operación anterior cerraba *durante* la vela de entrada de la nueva, algo que al entrar no se
+puede saber. El 31 % de los trades entraba así, y de ellos salía casi toda la ventaja:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/fallo-motor-oscuro.png">
+    <img src="docs/img/fallo-motor-claro.png" alt="R medio de los trades afectados por el fallo (+0,236) frente al resto (-0,008)" width="760">
+  </picture>
+</p>
+
+La corrección es objetiva (el par sigue ocupado hasta que la vela de salida haya cerrado antes de
+la entrada), no depende del resultado y tiene test. Se documentó en el [registro de cambios del
+pre-registro](Preregistration.md#registro-de-cambios-posteriores-al-pre-registro) **antes** de
+re-ejecutar, se re-selló y se re-ejecutó una sola vez con los mismos pares y la misma ventana:
+**NO-GO**. El GO anterior era un artefacto del motor.
+
+**2. Velas fantasma de pares deslistados.** Binance sigue sirviendo velas de pares retirados con
+volumen cero y precio congelado: RSI 100, ATR → 0 y señales falsas. Contaminaban el 4,8 % de los
+trades de retirados y 118 casos de la medición de Jev. Corregido con `binance.drop_untradable`,
+aplicado en todos los backtests, y documentado en cada pre-registro afectado.
+
+## Pruebas en curso
+
+| Prueba | Qué mide | Parada (lo primero que ocurra) |
+|---|---|---|
+| [Forward test](PREREG_FORWARD.md) | El modelo local en vivo: ¿las señales que pasan ganan ≥ +0,05 R con IC95 > 0 y más que las descartadas? | 400 señales resueltas que pasan o 84 días desde el sello (enero de 2027) |
+| [Modo sombra](PREREG_SOMBRA.md) | Jev y Muse reales opinan sobre cada señal sin filtrar: ¿sus vetos, probabilidades o razonamiento encadenado (Muse → Jev) habrían mejorado el resultado? Cinco hipótesis. | 300 señales del tercio alto o 2027-04-26 |
+
+**Están ciegas por diseño**: hasta la parada solo se miran recuentos, y sus registros no se publican
+en este repositorio, porque permitirían calcular los rendimientos antes de tiempo e invalidar las
+pruebas.
+
+## Probarlo
+
+No hace falta ninguna clave: análisis, escaneo, backtest y tests usan datos públicos de Binance.
+
+```bash
+git clone <este-repo> && cd <este-repo>
+./iniciar.sh app          # crea el entorno, instala lo que falte y abre la interfaz (127.0.0.1:8765)
+./iniciar.sh tests        # batería completa, sin red
+```
+
+O a mano (Python 3.9+):
 
 ```bash
 pip install -r requirements.txt
-python -m analizador            # abre la interfaz en el navegador (http://127.0.0.1:8765)
-python run_tests.py             # todos los tests, sin red
-```
-
-Otros modos:
-
-```bash
-python -m analizador.scanner --once                 # escaneo del universo por consola
+python run_tests.py                                  # tests, sin red ni pytest
+python -m analizador                                 # interfaz web local
+python -m analizador.scanner --once                  # escaneo del universo por consola
 python -m analizador.backtest --months 6 --pairs BTCUSDT ETHUSDT
-python -m analizador.scanner --strategy momentum_4h # escanea al cierre de cada vela de 4h y registra (forward test)
-python -m analizador.forward                        # resuelve las señales registradas: pasan vs descartadas
-python -m analizador --strategy momentum_4h --real # con Jev y Muse reales (claves en .env; gasta dinero)
-python -m analizador.check_models                   # una llamada de prueba a cada API (coste mínimo)
-python -m analizador --config otra.yaml --no-browser
-python -m analizador.backtest --strategy momentum_4h --months 36 --pairs <pares>   # cualquier comando acepta --strategy
+python -m analizador.prereg verificar --archivo PREREG_FORWARD.md   # comprueba un sello
+python docs/graficos.py                              # regenera los gráficos de este README
 ```
 
-Python 3.9+. Datos públicos de Binance (sin API key).
+- Las claves opcionales (Jev, Muse, Telegram) van en `.env`: ver [`.env.example`](.env.example).
+- Los ajustes de tu máquina van en un `config.local.yaml` (no versionado), que se aplica encima de
+  `config.yaml` y no puede tocar la estrategia, para no cambiar el hash de las pruebas.
+- El scanner en segundo plano (`./iniciar.sh`) escanea al cierre de cada vela de 4h y avisa.
 
-## Flujo
+Uso detallado, configuración por capa, estructura de módulos y cómo extender: **[docs/MANUAL.md](docs/MANUAL.md)**.
 
-```
-Analizar ─► datos (velas 4h, order book, funding, en paralelo)
-         ─► estrategia activa: momentum_4h (setup y niveles)
-         ─► features → categorías (palabras, sin números)
-         ─► modelo local v1: descarta el tercio bajo y da la probabilidad
-         ─► [Jev desactivado: NO APORTA] · [Muse: solo con --real, si hay entrada]
-         ─► límites de pérdida · cartera · guardas de ejecución
-         ─► riesgo: tamaño y redondeo a las reglas del par (determinista)
-         ─► tarjeta ─► tú decides
-```
+### Estructura
 
-**Cuándo hay señales.** momentum_4h solo da señal con el RSI(14, 4h) en zona extrema (~9 % de
-las velas de cada par) y solo se puede operar en la hora siguiente a cada cierre de 4h. Analizar
-un par cualquiera a una hora cualquiera da entrada ~1 de cada 65 veces: lo normal es dejar el
-scanner en segundo plano (te avisa) y mirar el panel **"Señales de la última vela"** de la
-interfaz, que muestra su último escaneo y un botón para el análisis fresco.
-
-**Perfil de riesgo.** Solo cambia el tamaño (lo que pierdes si salta el stop: 0,5 / 1 / 2 % del
-capital); dirección, probabilidad y niveles son los mismos. La tarjeta muestra la misma operación
-con los tres perfiles, también cuando la descarta.
-
-**Señal repetida.** Mientras el RSI siga en zona extrema, cada vela vuelve a dar señal. Si la
-operación de una señal anterior del mismo par seguiría abierta, la tarjeta lo avisa: no dupliques.
-
-Reglas de combinación (en `pipeline.py`):
-- Sin setup de la estrategia no hay entrada: la tarjeta dice **esperar** y por qué.
-- La entrada solo se muestra si Jev da a esa dirección al menos `jev.min_prob`.
-- Muse nunca sube la probabilidad ni toca niveles. Si veta → esperar; si rebaja → prob × `downgrade_factor`.
-  Si Muse falla, la tarjeta sale igual con el aviso "sin revisión de contexto".
-- Tamaño: la pérdida en el SL, **comisiones incluidas**, nunca supera `risk_pct` del capital.
-  Cantidad redondeada hacia abajo al paso del par; SL/TP redondeados hacia la entrada.
-
-## Velocidad y consumo
-
-| Medida | Valor |
+| Ruta | Contenido |
 |---|---|
-| Análisis de un par | ~0,3 s (4 peticiones en paralelo, 1 sola llamada por dato) |
-| Escaneo de 40 pares | ~2,5 s (velas para todos; libro, Jev y Muse solo para los que tienen setup) |
-| Muse por llamada | ~190 tokens de entrada, ~30 de salida |
+| [`analizador/`](analizador/) | Datos, estrategia, features, modelo local, LLM (stub y real), riesgo, cartera, pipeline, UI, scanner, backtest, validación, forward, sombra |
+| [`tests/`](tests/) | 26 módulos: principios, paridad vivo/backtest, sin look-ahead, riesgo, UI, pre-registros… |
+| `*_out/` | Resultados cerrados de cada prueba, con sus trades |
+| [`modelos/`](modelos/) | Modelo local v1 exportado a JSON (coeficientes verificados contra la prueba) |
+| `PREREG*.md`, [`Preregistration.md`](Preregistration.md) | Los pre-registros, con su registro de cambios |
+| [`docs/`](docs/) | Manual, gráficos y el script que los genera |
+| [`.claude/`](.claude/) | Agentes y skills con los que se desarrolla el proyecto (orquestador, revisor, guardián de pre-registros…) |
 
-Ahorro de modelos:
-- **Muse solo con entrada**: si no hay setup o Jev no confirma, no se llama.
-- **Prompt compacto**: el de sistema es fijo (cacheable en el proveedor); el de usuario es
-  una línea `clave=valor` sin valores neutros; la respuesta es JSON con claves de una letra.
-- **Cachés LRU**: Jev por conjunto de categorías, Muse por (par, vela, dirección).
-  Re-analizar la misma vela no gasta.
-- **Escanear**: Muse solo revisa las `muse.scan_top_n` mejores.
-- `jev.skip_without_signal: true` evita llamar a Jev cuando la estrategia no da setup.
+### Documentos pre-registrados
 
-Cada análisis se registra en `logs/analyses.jsonl` con tiempos por capa y tokens.
+[`Preregistration.md`](Preregistration.md) (validación) · [`PREREG_JEV.md`](PREREG_JEV.md) ·
+[`PREREG_MODELO_LOCAL.md`](PREREG_MODELO_LOCAL.md) · [`PREREG_FORWARD.md`](PREREG_FORWARD.md) ·
+[`PREREG_SOMBRA.md`](PREREG_SOMBRA.md). Los sellos son locales (SHA-256 con fecha): este
+repositorio se publicó después, así que las fechas de commit no prueban el orden; la prueba es la
+coherencia entre cada documento, su hash y los resultados.
 
-## Configuración
+## Limitaciones y próximos pasos
 
-Todo está en `config.yaml`, una sección por capa: `estrategia`, `datos`, `features`, `riesgo`,
-`jev`, `muse` y `ui`. Al arrancar se valida: una clave desconocida, un tipo incorrecto o un riesgo
-por encima del 2 % dan error. Las claves de API **nunca** van ahí: irán por variables de entorno
-(`TYPESAFE_API_KEY` para Jev, `MODEL_API_KEY` para Muse, en `.env`).
+**Limitaciones**
 
-## Estructura
+- Todo lo validado es backtest; el forward test es la única prueba sin sus sesgos y aún no ha terminado.
+- Señales muy correlacionadas: cuando muchos pares dan señal a la vez, en la práctica es una sola apuesta.
+- El precio de entrada manual puede diferir de la apertura de la vela siguiente.
+- Solo Binance; el histórico de posicionamiento que publica es de ~30 días.
 
-| Módulo | Capa |
-|---|---|
-| `analizador/data/` | `binance.py` (HTTP, velas, libro, funding, filtros del par, caché) · `snapshot.py` (foto de mercado en paralelo) |
-| `analizador/strategy_base.py` | Interfaz común de estrategias (`prepare`, `evaluate_at`, `categories` → `generate_signal`, `extract_categories`) y esquema de señal |
-| `analizador/strategies/` | Registro por nombre: `momentum_4h` (PREREGISTRATION.md) |
-| `analizador/indicators.py` | Indicadores causales (RSI, ATR, ADX, EMA) |
-| `analizador/features.py` | Números → categorías (vocabulario cerrado) |
-| `analizador/jev/` | Interfaz, caché y stub. El cliente real irá en `jev/real.py` |
-| `analizador/muse/` | Interfaz, prompt compacto, parser, caché y stub. El cliente real irá en `muse/real.py` |
-| `analizador/risk.py` | Tamaño y niveles deterministas (Decimal) |
-| `analizador/pipeline.py` | `Analyzer.analyze()` y `Analyzer.scan()`: orquesta todas las capas |
-| `analizador/card.py` | Contrato de la tarjeta (lo único que ve la UI) |
-| `analizador/ui/` | Servidor local (stdlib) + página única |
-| `analizador/metrics.py` | Registro JSONL |
-| `analizador/telegram_bot.py` | Consultas desde el chat («escaneo» o un par): resumen corto, sin registrar ni gastar |
-| `analizador/notify.py` | Avisos de macOS y, opcional, Telegram (`avisos.telegram`; claves `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` en `.env`) |
-| `analizador/backtest.py` | Backtester (misma estrategia, sin look-ahead, grid search) |
-| `analizador/posicionamiento.py` | Archivo de posicionamiento horario (interés abierto, largos/cortos, top traders, taker) de todo el universo en `datos/posicionamiento_1h.parquet`, para un futuro modelo v2. Binance solo guarda ~30 días: el scanner lo actualiza una vez al día (`config.posicionamiento`); a mano, `python -m analizador.posicionamiento` |
-| `analizador/config.py`, `paths.py` | Esquema/validación de la config y rutas (un solo sitio para empaquetar) |
+**Próximos pasos**
 
-### Modelos reales
+1. **Veredicto del forward test** (enero de 2027) y, después, de la sombra: deciden si el modelo
+   local merece filtrar en vivo y si algún LLM aporta algo.
+2. **Modelo local v2** con datos de posicionamiento (interés abierto, largos/cortos, flujo
+   agresivo): se archivan cada hora para todo el universo desde el 2026-10-15, porque Binance solo
+   guarda ~30 días. Con meses de datos, nuevo pre-registro.
+3. **Reducir costes** con órdenes límite (maker): en 4h los costes son ~0,04–0,08 R, del mismo
+   orden que cualquier ventaja realista.
+4. **Plan B** previsto en el pre-registro tras el NO-GO: pasar de "señal de entrada" a
+   "analizador de contexto" que ayude a no operar en malas condiciones, que es justo lo que el
+   modelo local hace bien.
 
-- **Jev** (TypeSafe, `jev/real.py`): `POST https://api.typesafe.ai/v1/systemone`, una pregunta *choice*
-  compra / venta / esperar con las categorías como estado. Clave: `TYPESAFE_API_KEY`.
-- **Muse** (Meta Model API, `muse/real.py`): `POST https://api.meta.ai/v1/chat/completions` con
-  `muse-spark-1.3`, salida estructurada (esquema estricto), `reasoning_effort: minimal` y caché de
-  prefijo. Clave: `MODEL_API_KEY`. Coste estimado en la tarjeta con los precios de config.
-- Claves en `.env` (ver `.env.example`). `--real` los activa para la sesión; `jev.mode` / `muse.mode`
-  en `config.yaml` los deja fijos. Si Jev falla, la tarjeta dice "esperar" con aviso; si falla Muse,
-  sale "sin revisión de contexto".
+## Licencia y aviso
 
-### Cómo extender
-
-- **Nueva estrategia**: una clase que implemente `Strategy` en `strategies/`, su clase de config en
-  `config.py` (con `strategy_name`) y su bloque en `estrategias:` del YAML. Tarjeta, riesgo, Jev,
-  Muse y el backtest la usan sin cambios. Se elige con `estrategia_activa` o `--strategy`.
-- **Nueva feature**: añadir sus umbrales en `features` (config) y la categoría en el `categories()`
-  de la estrategia (o en `build_features` si es común a todas). Sube `features.version`.
-- **Otro exchange**: implementar las funciones de `data/binance.py` en un módulo hermano y
-  apuntar `snapshot.py` a él.
-- **Empaquetar**: cambiar `paths.py` a la carpeta de usuario; la UI no tiene dependencias externas.
-
-## Cartera y diario de posiciones
-
-En la tarjeta, **"La abrí"** registra en un diario local (`diario/posiciones.jsonl`) lo que abres a
-mano; el panel **"Mis posiciones"** lo lista y permite cerrarlo con tu precio real (calcula el R).
-Con eso, la capa de cartera (`portfolio.py`, reglas en `config.yaml > cartera`, fijadas por principio)
-limita cada nueva tarjeta: 1 posición por par, máx. 3 abiertas, máx. 2 en la misma dirección y riesgo
-total abierto ≤ 3 % del capital (si no cabe entera, se reduce el tamaño). En el escaneo los huecos se
-reparten por probabilidad del modelo. No afecta al forward test.
-
-Efecto medido en el conjunto de prueba del modelo local (`python -m analizador.cartera_bt`, 1 % por
-trade, descriptivo):
-
-| Configuración | Trades | Media R | Máx. drawdown | Peor racha | Meses + |
-|---|---|---|---|---|---|
-| Todas, sin límites | 24.518 | +0,054 | −89,6 % | 97 | 56 % |
-| Filtro del modelo | 15.831 | +0,117 | −71,3 % | 56 | 60 % |
-| Límites de cartera, sin filtro | 8.197 | +0,104 | −51,0 % | 39 | 68 % |
-| **Filtro + límites** | **5.695** | **+0,148** | **−35,8 %** | **26** | **72 %** |
-
-## Tamaño dinámico y límites de pérdida
-
-Con tus operaciones reales del diario (`limits.py`, reglas en `config.yaml > limites`, fijadas por
-principio): el tamaño se calcula sobre el capital actual (inicial + PnL realizado); medio tamaño tras
-4 pérdidas seguidas o con drawdown ≥ 10 %; pausa de entradas nuevas con drawdown ≥ 20 % o pérdidas
-≥ 3 % del capital en 7 días. Perfil por defecto: conservador (0,5 % por trade).
-
-Efecto medido (`python -m analizador.cartera_bt`, filtro del modelo + cartera, capital compuesto;
-los retornos totales de un backtest compuesto de 5 años no son creíbles, compara el drawdown):
-
-| Configuración | Trades | Media R | Máx. drawdown | A medio tamaño | Omitidos por pausa |
-|---|---|---|---|---|---|
-| 1 % por trade | 5.695 | +0,148 | −36,2 % | — | — |
-| 0,5 % por trade | 5.695 | +0,148 | −19,6 % | — | — |
-| **0,5 % + límites de pérdida** | **3.542** | **+0,180** | **−15,0 %** | 24 % | 2.153 |
-
-Los límites cuestan rentabilidad (se omite el 38 % de los trades), pero los que pausan son los de
-las malas rachas: la media de los trades tomados sube y el drawdown baja.
-
-## Modo sombra (PREREG_SOMBRA.md)
-
-Con `sombra.enabled: true`, el scanner pide a Jev y Muse **reales** su opinión sobre cada señal
-(también las que el modelo descarta) y la guarda en `logs/sombra.jsonl`. No cambian la tarjeta ni
-filtran nada. Al parar (300 señales del tercio alto o 2027-04-26) se mide una sola vez si el tercio
-alto del modelo (puntuación ≥ 0,5629) tiene ventaja, si los vetos de Muse habrían mejorado el
-resultado, si la probabilidad de Jev ordena las señales y si la de Muse (`p`) las ordena.
-Desde el 2026-10-26 Muse usa el prompt v4: guía de criterio, razonamiento `medium` y contexto que
-el modelo local no tiene (interés abierto 24 h, cuentas largas / cortas, presión agresiva 4 h de
-Binance `/futures/data`, y cuántos pares dan señal en la misma dirección).
-**Cadena Muse → Jev (H5, prompt 5):** Muse razona y devuelve factores de vocabulario cerrado
-(saturación, agotamiento, BTC, flujo); Jev los juzga con una sola pregunta sí/no ligada a la
-dirección ("¿objetivo antes que stop?"). Además, cada señal nueva guarda su posicionamiento
-(gratis), base de un futuro modelo local v2. Necesita las claves en `.env` y gasta
-dinero (céntimos al mes; tope de 30 señales por escaneo).
-
-## Respaldo
-
-Tras cada escaneo, el scanner copia una vez al día `logs/analyses.jsonl` (el forward test),
-el diario y los sellos a `respaldos/AAAA-MM-DD/` y conserva 30 días (`config.yaml > respaldo`).
-Para protegerte de un fallo del disco, apunta `carpeta` a un disco externo. `./iniciar.sh` lanza
-además `caffeinate` mientras viva el scanner, para que el Mac no se duerma y no se pierdan cierres.
-
-## Avisos
-
-El scanner lanza una notificación de macOS cuando hay entradas que pasan todas las capas (están
-dentro de su ventana de 1 h) y otra si un escaneo falla (`config.yaml > avisos`). Un fallo puntual de
-red ya no detiene el scanner: lo registra y reintenta en el siguiente cierre.
-
-## Guardas de ejecución
-
-Comprueban que lo que vas a operar a mano sigue siendo el trade validado (`execution.py`, reglas en
-`config.yaml > ejecucion`, fijadas por principio). La tarjeta dice "no entrar" si el precio se alejó
-más de 0,5 ATR de la señal, si la vela de la señal cerró hace más de 60 min (lo validado entra en la
-apertura siguiente) o si el spread supera 10 pb. Reduce el tamaño si el libro (20 niveles) no tiene
-5 veces tu nocional o si el apalancamiento implícito supera el máximo seguro, y te indica ese máximo
-para el exchange (margen aislado): por encima, la liquidación llegaría antes que el stop.
-
-**Consecuencia práctica:** en momentum_4h las entradas solo son operables en la primera hora tras
-cada cierre de vela de 4h (00, 04, 08, 12, 16 y 20 h UTC).
-
-## Nivel 1 del árbol v1: modelo local (momentum_4h)
-
-Regresión logística sobre las categorías de momentum + funding + régimen de BTC, validada con
-pre-registro (`PREREG_MODELO_LOCAL.md`): en pares que no vio, el tercio alto rinde +0,23 R más que
-el bajo (IC95 [+0,14, +0,31]), en supervivientes y retirados y en ambas mitades temporales, y está
-calibrada. En la tarjeta descarta las señales bajo el corte fijado en entrenamiento (0,516: en prueba,
-las que pasan +0,117 R y 57 % de acierto; las descartadas −0,060 R) y su probabilidad es el titular.
-El modelo es un JSON de coeficientes (`modelos/momentum_local_v1.json`, verificado contra la prueba).
-Pendiente: forward test en vivo (`analizador.forward`), la única prueba sin sesgos de backtest.
-
-Jev (TypeSafe) se midió con pre-registro (`PREREG_JEV.md`) y NO APORTA: su probabilidad no separa
-señales (AUC 0,50) y está inflada ~25 puntos; está desactivado.
-
-**Fallo de datos corregido (2026-10-24):** Binance sirve velas de pares deslistados tras su retirada,
-con volumen cero y precio congelado; generaban señales falsas. Los backtests ahora las descartan
-(`binance.drop_untradable`). Con datos limpios, en pares retirados momentum da +0,041 R (no +0,010).
-
-## Historial: estrategia SMC (descartada, sin ventaja demostrada)
-
-Eliminada del código el 2026-11-03. El código retirado (`smc.py`, `strategy.py`, `research.py`,
-`rerun_motor.py`) y las salidas `*_motor_con_fallo/`, `*_con_fallo_deslistado/` y
-`*_contaminado/` que citan los pre-registros están en `archivo/antes_de_limpieza_2026-11-03.tar.gz`.
-
-Backtest de 12 meses (oct 2025 – oct 2026), 10 pares prioritarios, 15m, entrada en el open
-siguiente, comisión taker 0,05 % + slippage 0,02 % por lado, máx. 2 posiciones. Elección de
-parámetros con los primeros 8,5 meses (in-sample) y validación ciega con los 3,5 siguientes.
-
-Expectativa por trade, en R:
-
-| Configuración | Trades (total) | Dentro de muestra | Fuera de muestra |
-|---|---|---|---|
-| Especificación original | 21.009 | −0,36 | −0,34 |
-| + SL mínimo 1 ATR + filtro de costes 0,2 R (config actual) | 3.909 | −0,18 | −0,18 |
-| Mejor de 144 variantes en 15m (SL 3 ATR, TP 6 ATR, score 7, timeout 32) | 1.557 | −0,04 | −0,01 |
-| Mejor de 96 variantes en 1h / tendencia 4h | 1.112 | −0,12 | −0,07 |
-| 3 variantes representativas **sin ningún coste** | 3.331–17.046 | −0,06 a −0,02 | +0,01 a +0,07 |
-
-Conclusión: incluso sin comisiones la expectativa es ≈ 0, es decir, las señales no anticipan la
-dirección mejor que el azar con este esquema de SL/TP; los costes la vuelven negativa. Ajustar
-parámetros no lo arregla: hace falta cambiar la lógica de entrada (y validarla con el backtest)
-antes de operar con estas señales.
-
-### Análisis por componentes (`analizador.research`)
-
-Para cada vela: las categorías que ve Jev y el resultado de entrar largo/corto con SL = TP =
-1,5 ATR (sin ventaja ⇒ media ≈ 0 R). Se compara cada condición con la media, dentro y fuera de muestra.
-
-- **15m (12 meses, 343.590 velas)**: ningún componente SMC supera ±0,04 R de ventaja; el coste a
-  superar es ~0,22 R. Con comisiones taker, la temporalidad de 15m no es viable con estas señales.
-- **4h (24 meses, 41.190 velas)**: el coste baja a ~0,04 R y aparecen condiciones consistentes de
-  0,04–0,11 R, sobre todo de *momentum* (RSI en sobrecompra ⇒ continuación alcista). La señal
-  actual de la estrategia es negativa para largos. Muestra pequeña (error típico ≈ 0,06 R):
-  es una pista que hay que validar con más pares e histórico, no una prueba.
-
-Para repetirlo: `python -m analizador.backtest --months 12 --pairs <pares> --grid`
-(SMC calculado una vez por vela y compartido entre variantes, un proceso por par:
-~3,5 s por variante con 10 pares × 12 meses).
-
-## Aviso
-
-**Re-ejecución con el motor corregido (2026-10-25, una sola pasada, `analizador.rerun_motor`).**
-Mismos pares y misma ventana de datos. Validación de momentum_4h: **NO-GO** (10.904 trades,
-−0,0065 R, IC95 [−0,045, +0,031], 18/40 pares positivos; antes GO con +0,068 R). Retirados:
-−0,034 R. Modelo local v1: **APORTA** (Δ tercios +0,19 R, IC95 [+0,09, +0,29], positivo en
-supervivientes, retirados y ambas mitades); con su corte de entrenamiento, las que pasan dan
-+0,030 R (IC95 [−0,017, +0,077]) y las descartadas −0,118 R (IC95 [−0,187, −0,050]). Lectura: el
-modelo sabe sobre todo qué NO operar; lo que deja pasar no tiene ventaja demostrada. El modelo en
-vivo sigue siendo v1 (lo fija el forward test). Salidas con el fallo en `*_motor_con_fallo/`.
-
-**Fallo del motor de backtest encontrado el 2026-10-25 (corregido).** `run_portfolio`
-libera el par si la operación anterior cierra *durante* la vela de entrada de la nueva, algo que
-al entrar no se sabe: mira el futuro. Afecta al ~30 % de los trades aceptados y a ellos se debe
-casi toda la ventaja medida (validación: +0,24 R esos frente a −0,008 R el resto; pares de
-descubrimiento con regla estricta: +0,014 R, ET 0,013). El forward test NO está afectado: resuelve
-cada señal por separado. Las tablas de cartera y de límites de arriba se calcularon con los trades afectados: no son válidas hasta volver a generarlas.
-
-Software de análisis, no asesoría de inversión. Los modelos están en modo **stub**: sus
-probabilidades son reglas fijas de prueba, no predicciones (la tarjeta lo indica). El trading con
-apalancamiento puede liquidar tu capital.
+[MIT](LICENSE). Software de análisis con fines de investigación y educativos. **No es
+asesoramiento financiero**, no ejecuta órdenes y la estrategia no tiene ventaja demostrada. Usarlo
+para operar es responsabilidad exclusiva de quien lo haga.

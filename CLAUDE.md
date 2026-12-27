@@ -15,7 +15,7 @@ No repetir ninguno. Modo sombra (`sombra.py`): Jev y Muse reales opinan sin filt
 Lo retirado (SMC, `research`, `rerun_motor`, salidas con fallo que citan los pre-registros) está en
 `archivo/antes_de_limpieza_2026-11-03.tar.gz`. `trend_window` no se usa pero NO se quita: cambiaría el
 hash `momentum_4h@…` de los registros en plena prueba sellada.
-Estructura y cómo extender: ver README.
+Estructura y cómo extender: ver docs/MANUAL.md (el README es la portada de investigación).
 
 ## Principios no negociables
 1. NUNCA ejecutar órdenes. Ningún import ni llamada a endpoints privados/de trading de un exchange.
